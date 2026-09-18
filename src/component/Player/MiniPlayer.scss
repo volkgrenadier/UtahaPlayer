@@ -1,225 +1,330 @@
+@keyframes utaha-mini-vinyl-spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes utaha-mini-toggle-impact {
+    0%, 42%, 100% { transform: scale(1); }
+    55% { transform: scale(.94, 1.04); }
+    74% { transform: scale(1.02, .99); }
+}
+
 .GlobalMiniPlayer {
-	--mini-accent: var(--utaha-accent-bright);
-	--mini-surface-hover: rgba(255, 246, 251, .1);
-	--mini-track: rgba(255, 246, 251, .18);
-	flex: 0 0 76px;
-	min-width: 0;
-	height: 76px;
-	padding: 10px 18px;
-	border-top: 1px solid rgba(255, 246, 251, .12);
-	background: var(--utaha-ink);
-	color: var(--utaha-inverse-text);
-	display: grid;
-	grid-template-columns: minmax(180px, 1fr) minmax(300px, 1.5fr) minmax(140px, 1fr);
-	align-items: center;
-	gap: 20px;
-	box-sizing: border-box;
-	cursor: pointer;
-	z-index: 120;
-
-	&:focus-visible {
-		outline: 2px solid var(--mini-accent);
-		outline-offset: -3px;
-	}
-
-	button {
-		width: 34px;
-		height: 34px;
-		padding: 0;
-		border: 0;
-		border-radius: 999px;
-		background: transparent;
-		color: inherit;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		cursor: pointer;
-		transition: transform 120ms ease, background-color 180ms ease, color 180ms ease;
-
-		&:hover:not(:disabled) {
-			background: var(--mini-surface-hover);
-			color: var(--mini-accent);
-		}
-
-		&:active:not(:disabled) {
-			transform: scale(.92);
-		}
-
-		&:focus:not(:focus-visible) {
-			outline: none;
-			box-shadow: none;
-		}
-
-		&:focus-visible {
-			outline: 2px solid var(--mini-accent);
-			outline-offset: 2px;
-		}
-
-		&:disabled {
-			opacity: .38;
-			cursor: default;
-		}
-	}
-
-	input[type='range'] {
-		appearance: none;
-		height: 4px;
-		border-radius: 999px;
-		outline: none;
-		cursor: pointer;
-
-		&::-webkit-slider-thumb {
-			appearance: none;
-			width: 12px;
-			height: 12px;
-			border: 2px solid var(--mini-accent);
-			border-radius: 50%;
-			background: var(--utaha-inverse-text);
-		}
-
-		&:focus-visible {
-			outline: 2px solid var(--mini-accent);
-			outline-offset: 4px;
-		}
-
-		&:disabled {
-			opacity: .4;
-			cursor: default;
-		}
-	}
+    --mini-accent: var(--utaha-accent-bright);
+    --mini-track: rgba(255, 246, 251, .2);
+    --mini-hover: rgba(255, 246, 251, .1);
+    --mini-panel-width: min(420px, calc(100vw - var(--utaha-sidebar-width) - 40px));
+    --mini-panel-start: 48px;
+    --mini-slide-distance: calc(var(--mini-panel-start) + var(--mini-panel-width) - 64px);
+    --mini-motion: 240ms cubic-bezier(.22, .8, .24, 1);
+    --mini-reveal-ease: cubic-bezier(.2, .9, .3, 1.075);
+    position: fixed;
+    left: calc(var(--utaha-sidebar-width) - 32px);
+    bottom: 80px;
+    width: 104px;
+    height: 112px;
+    color: var(--utaha-inverse-text);
+    z-index: 80;
+    pointer-events: none;
+    user-select: none;
+    -webkit-app-region: no-drag;
 }
 
-.GlobalMiniPlayer_track {
-	min-width: 0;
-	display: flex;
-	align-items: center;
-	gap: 11px;
+@supports (transition-timing-function: linear(0, 1)) {
+    .GlobalMiniPlayer {
+        /* 40px travel: +3px overshoot, -1px rebound, then rest. */
+        --mini-reveal-ease: linear(0, .32 12%, .7 28%, .94 43%, 1.075 55%, 1.025 70%, .975 82%, 1);
+    }
 }
 
-.GlobalMiniPlayer_cover {
-	width: 48px;
-	height: 48px;
-	border-radius: 10px;
-	background: var(--mini-surface-hover);
-	color: var(--utaha-inverse-muted);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	overflow: hidden;
-	flex: 0 0 auto;
-
-	img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-	}
+.GlobalMiniPlayer.is-expanded {
+    width: calc(var(--mini-panel-start) + var(--mini-panel-width) + 40px);
+    pointer-events: auto;
 }
 
-.GlobalMiniPlayer_meta {
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-
-	strong,
-	span {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	strong {
-		font-size: 13px;
-		font-weight: 650;
-	}
-
-	span {
-		color: var(--utaha-inverse-muted);
-		font-size: 12px;
-	}
+/* Only bridge the 8px gap while an entrance is visible. Idle content stays clickable. */
+.GlobalMiniPlayer::before {
+    content: '';
+    position: absolute;
+    top: 24px;
+    left: 56px;
+    width: 52px;
+    height: 64px;
+    z-index: 1;
+    pointer-events: none;
 }
 
-.GlobalMiniPlayer_transport {
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	align-items: stretch;
-	gap: 4px;
+.GlobalMiniPlayer button {
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
 }
 
-.GlobalMiniPlayer_buttons {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-
-	.GlobalMiniPlayer_play {
-		width: 36px;
-		height: 36px;
-		background: var(--utaha-inverse-text);
-		color: var(--utaha-ink);
-
-		&:hover:not(:disabled) {
-			background: var(--utaha-paper-bright);
-			color: var(--utaha-ink);
-			transform: scale(1.04);
-		}
-	}
+.GlobalMiniPlayer button:focus-visible {
+    outline: 2px solid var(--mini-accent);
+    outline-offset: 3px;
 }
 
-.GlobalMiniPlayer_progressRow {
-	min-width: 0;
-	display: grid;
-	grid-template-columns: 34px minmax(0, 1fr) 34px;
-	align-items: center;
-	gap: 8px;
+.GlobalMiniPlayer button:disabled { opacity: .4; cursor: default; }
 
-	span {
-		color: #c2b2c0;
-		font-size: 10px;
-		font-variant-numeric: tabular-nums;
-		text-align: center;
-	}
-
-	input {
-		width: 100%;
-		background: linear-gradient(to right,
-			var(--mini-accent) 0%,
-			var(--mini-accent) var(--mini-progress),
-			var(--mini-track) var(--mini-progress),
-			var(--mini-track) 100%);
-	}
+.GlobalMiniPlayer input[type='range'] {
+    appearance: none;
+    min-width: 0;
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    border: 0;
+    background: linear-gradient(to right, var(--mini-accent) var(--mini-range), var(--mini-track) var(--mini-range)) center / 100% 4px no-repeat;
+    cursor: pointer;
 }
 
-.GlobalMiniPlayer_volume {
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 8px;
-
-	input {
-		width: min(108px, 100%);
-		background: linear-gradient(to right,
-			var(--mini-accent) 0%,
-			var(--mini-accent) var(--mini-volume),
-			var(--mini-track) var(--mini-volume),
-			var(--mini-track) 100%);
-	}
+.GlobalMiniPlayer input[type='range']::-webkit-slider-thumb {
+    appearance: none;
+    width: 10px;
+    height: 10px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--mini-accent);
+    transition: transform 120ms ease;
 }
 
-@media (max-width: 820px) {
-	.GlobalMiniPlayer {
-		grid-template-columns: minmax(150px, .8fr) minmax(260px, 1.4fr);
-		gap: 12px;
+.GlobalMiniPlayer input[type='range']:hover::-webkit-slider-thumb { transform: scale(1.2); }
+.GlobalMiniPlayer input[type='range']:focus-visible { outline: 2px solid var(--mini-accent); outline-offset: 2px; border-radius: 3px; }
+.GlobalMiniPlayer input[type='range']:disabled { opacity: .4; cursor: default; }
 
-		.GlobalMiniPlayer_volume {
-			display: none;
-		}
-	}
+.GlobalMiniPlayer .GlobalMiniPlayer_recordButton {
+    position: absolute;
+    top: 24px;
+    left: 0;
+    width: 64px;
+    height: 64px;
+    z-index: 3;
+    pointer-events: auto;
+    box-shadow: 0 5px 12px rgba(28, 18, 32, .25), 0 0 0 1px rgba(28, 18, 32, .18);
+}
+
+/* Panel travel and hover reveal use different layers so transforms cannot collide. */
+.GlobalMiniPlayer .GlobalMiniPlayer_toggle {
+    position: absolute;
+    top: 40px;
+    left: 72px;
+    width: 32px;
+    height: 32px;
+    z-index: 2;
+    pointer-events: none;
+    transition: transform var(--mini-motion);
+}
+
+.GlobalMiniPlayer_toggleFace {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    display: block;
+    opacity: 0;
+    transform: translateX(-40px);
+    pointer-events: none;
+    /* Leave grace prevents flicker; return is deliberately non-springy. */
+    transition: transform 180ms cubic-bezier(.4, 0, .7, .2) 140ms, opacity 140ms ease 140ms;
+}
+
+.GlobalMiniPlayer_toggleSurface {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--utaha-accent);
+    box-shadow: 0 3px 9px rgba(109, 33, 64, .2);
+    transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.GlobalMiniPlayer_toggle svg {
+    width: 23px;
+    height: 23px;
+    transition: transform var(--mini-motion);
+}
+
+.GlobalMiniPlayer_toggle:hover .GlobalMiniPlayer_toggleSurface {
+    background: var(--utaha-accent-hover);
+    box-shadow: 0 3px 12px rgba(109, 33, 64, .28);
+}
+
+/* :focus-visible avoids a mouse click pinning the arrow open after pointer leave. */
+.GlobalMiniPlayer:is(:hover, :has(:focus-visible), .is-expanded, .is-collapsing, .has-touch-input)::before,
+.GlobalMiniPlayer:is(:hover, :has(:focus-visible), .is-expanded, .is-collapsing, .has-touch-input) .GlobalMiniPlayer_toggle {
+    pointer-events: auto;
+}
+
+.GlobalMiniPlayer:is(:hover, :has(:focus-visible), .is-expanded, .is-collapsing, .has-touch-input) .GlobalMiniPlayer_toggleFace {
+    opacity: 1;
+    transform: translateX(0);
+    transition: transform 320ms var(--mini-reveal-ease), opacity 120ms ease-out;
+}
+
+.GlobalMiniPlayer:is(:hover, :has(:focus-visible), .is-expanded, .is-collapsing, .has-touch-input) .GlobalMiniPlayer_toggleSurface {
+    animation: utaha-mini-toggle-impact 320ms ease-out;
+}
+
+.GlobalMiniPlayer.is-expanded::before { pointer-events: none; }
+
+.GlobalMiniPlayer .GlobalMiniPlayer_toggle:focus-visible .GlobalMiniPlayer_toggleFace {
+    transition: none;
+}
+
+.GlobalMiniPlayer_record {
+    position: absolute;
+    inset: 0;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 50%;
+    background:
+        repeating-radial-gradient(circle, transparent 0 2px, rgba(255, 255, 255, .06) 2.5px 3px),
+        radial-gradient(circle at 32% 27%, #3e3942, #18151b 40%, #0d0b0f 76%, #211b24);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .3);
+    animation: utaha-mini-vinyl-spin 12s linear infinite;
+    animation-play-state: paused;
+}
+
+.GlobalMiniPlayer_record::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: conic-gradient(from 18deg, transparent 0 17%, rgba(255, 255, 255, .11) 22%, transparent 28% 62%, rgba(255, 255, 255, .06) 69%, transparent 75%);
+}
+
+.GlobalMiniPlayer_recordLabel {
+    position: absolute;
+    inset: 34%;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 50%;
+    background: var(--utaha-accent);
+    display: grid;
+    place-items: center;
+}
+
+.GlobalMiniPlayer_recordLabel.has-cover { inset: 10%; background: var(--utaha-ink-soft); }
+.GlobalMiniPlayer_recordLabel img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.GlobalMiniPlayer_monogram { font-size: 12px; font-weight: 500; line-height: 1; }
+
+.GlobalMiniPlayer_spindle {
+    position: absolute;
+    top: calc(50% - 2px);
+    left: calc(50% - 2px);
+    width: 4px;
+    height: 4px;
+    border: 1px solid #c5bbc8;
+    border-radius: 50%;
+    background: #413946;
+    z-index: 1;
+}
+
+.GlobalMiniPlayer_recordAction {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: rgba(24, 15, 29, .48);
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    transition: opacity 140ms ease;
+    pointer-events: none;
+}
+
+.GlobalMiniPlayer_recordAction svg { width: 28px; height: 28px; }
+.GlobalMiniPlayer_recordButton.is-playing .GlobalMiniPlayer_record { animation-play-state: running; }
+.GlobalMiniPlayer_recordButton:hover .GlobalMiniPlayer_recordAction,
+.GlobalMiniPlayer_recordButton:focus-visible .GlobalMiniPlayer_recordAction { opacity: 1; }
+
+.GlobalMiniPlayer_panelViewport {
+    position: absolute;
+    top: -24px;
+    left: var(--mini-panel-start);
+    width: calc(var(--mini-panel-width) + 32px);
+    height: 176px;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.GlobalMiniPlayer_panel {
+    position: absolute;
+    top: 24px;
+    left: 0;
+    width: var(--mini-panel-width);
+    height: 112px;
+    padding: 18px 18px 18px 40px;
+    border-radius: 18px;
+    background: var(--utaha-ink);
+    box-shadow: 0 12px 28px rgba(40, 25, 44, .18), inset 0 1px rgba(255, 246, 251, .08);
+    display: grid;
+    grid-template-rows: 40px 24px;
+    gap: 12px;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateX(calc(-100% - 32px));
+    transition: transform var(--mini-motion), opacity 180ms ease, visibility 0s 240ms;
+    pointer-events: none;
+}
+
+.GlobalMiniPlayer.is-expanded .GlobalMiniPlayer_panel {
+    visibility: visible;
+    opacity: 1;
+    transform: translateX(0);
+    transition-delay: 0s;
+    pointer-events: auto;
+}
+
+.GlobalMiniPlayer.is-expanded .GlobalMiniPlayer_toggle { transform: translateX(var(--mini-slide-distance)); }
+.GlobalMiniPlayer.is-expanded .GlobalMiniPlayer_toggle svg { transform: rotate(180deg); }
+
+.GlobalMiniPlayer_topRow { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 110px; align-items: center; gap: 12px; }
+
+.GlobalMiniPlayer .GlobalMiniPlayer_meta {
+    min-width: 0;
+    width: 100%;
+    border-radius: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    text-align: left;
+}
+
+.GlobalMiniPlayer_meta strong, .GlobalMiniPlayer_meta span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.GlobalMiniPlayer_meta strong { font-size: 14px; font-weight: 650; line-height: 19px; }
+.GlobalMiniPlayer_meta span { color: var(--utaha-inverse-muted); font-size: 12px; line-height: 17px; }
+.GlobalMiniPlayer_meta:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.GlobalMiniPlayer_buttons { display: flex; align-items: center; gap: 4px; }
+.GlobalMiniPlayer_buttons button { width: 32px; height: 32px; transition: background-color 140ms ease, color 140ms ease; }
+.GlobalMiniPlayer_buttons button:hover:not(:disabled) { background: var(--mini-hover); color: var(--mini-accent); }
+.GlobalMiniPlayer_buttons svg { width: 22px; height: 22px; }
+.GlobalMiniPlayer_buttons .GlobalMiniPlayer_play { width: 38px; height: 38px; background: var(--utaha-inverse-text); color: var(--utaha-ink); }
+.GlobalMiniPlayer_buttons .GlobalMiniPlayer_play:hover:not(:disabled) { background: var(--utaha-paper-bright); color: var(--utaha-ink); }
+.GlobalMiniPlayer_bottomRow { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 100px; align-items: center; gap: 12px; }
+.GlobalMiniPlayer_progressRow { min-width: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; gap: 6px; }
+.GlobalMiniPlayer_progressRow span { color: var(--utaha-inverse-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.GlobalMiniPlayer_volume { min-width: 0; display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 6px; }
+.GlobalMiniPlayer_volume button { width: 28px; height: 24px; border-radius: 5px; }
+.GlobalMiniPlayer_volume button:hover:not(:disabled) { background: var(--mini-hover); color: var(--mini-accent); }
+.GlobalMiniPlayer_volume svg { width: 19px; height: 19px; }
+
+@media (hover: none), (pointer: coarse) {
+    .GlobalMiniPlayer::before, .GlobalMiniPlayer .GlobalMiniPlayer_toggle { pointer-events: auto; }
+    .GlobalMiniPlayer .GlobalMiniPlayer_toggleFace { opacity: 1; transform: none; transition: none; }
+    .GlobalMiniPlayer .GlobalMiniPlayer_toggleSurface { animation: none !important; }
+    .GlobalMiniPlayer_recordAction { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.GlobalMiniPlayer button {
-		transition: none;
-	}
+    .GlobalMiniPlayer *, .GlobalMiniPlayer *::before, .GlobalMiniPlayer *::after {
+        animation: none !important;
+        transition: none !important;
+    }
 }

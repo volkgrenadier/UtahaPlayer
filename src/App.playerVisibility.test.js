@@ -4,10 +4,7 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { PlayerAwareLayout } from './App'
 
-let mockPlaybackState = {
-	currentMusic: null,
-	isPlaying: false
-}
+let mockPlaybackState = { currentMusic: null, isPlaying: false }
 
 jest.mock('./context/MusicPlayerContext', () => ({
 	MusicPlayerProvider: ({ children }) => children,
@@ -19,11 +16,8 @@ jest.mock('./component/LeftNav/LeftNav', () => () => <div data-testid="navigatio
 jest.mock('./component/Routes/Routes', () => () => <div data-testid="routes" />)
 jest.mock('./component/Player/MiniPlayer', () => () => <div data-testid="global-mini-player" />)
 
-const renderLayout = (path) => render(
-	<MemoryRouter
-		initialEntries={[path]}
-		future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-	>
+const layout = (path) => (
+	<MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
 		<PlayerAwareLayout />
 	</MemoryRouter>
 )
@@ -33,27 +27,39 @@ describe('player-aware app layout', () => {
 		mockPlaybackState = { currentMusic: null, isPlaying: false }
 	})
 
-	test('mounts the global controls only during active playback outside Music', () => {
+	test('mounts floating controls without reserving a bottom layout row', () => {
 		mockPlaybackState = { currentMusic: { id: 'track-1' }, isPlaying: true }
-		renderLayout('/photo')
-
+		render(layout('/photo'))
 		expect(screen.getByTestId('global-mini-player')).toBeInTheDocument()
-		expect(screen.getByTestId('app-shell')).toHaveClass('has-mini-player')
+		expect(screen.getByTestId('app-shell')).not.toHaveClass('has-mini-player')
 	})
 
 	test('does not duplicate controls on the Music tab', () => {
 		mockPlaybackState = { currentMusic: { id: 'track-1' }, isPlaying: true }
-		renderLayout('/music')
-
+		render(layout('/music'))
 		expect(screen.queryByTestId('global-mini-player')).not.toBeInTheDocument()
+	})
+
+	test('does not expose a restored track before first playback', () => {
+		mockPlaybackState = { currentMusic: { id: 'track-1' }, isPlaying: false }
+		render(layout('/video'))
+		expect(screen.queryByTestId('global-mini-player')).not.toBeInTheDocument()
+	})
+
+	test('keeps the record mounted after playing and pausing in the same session', () => {
+		mockPlaybackState = { currentMusic: { id: 'track-1' }, isPlaying: true }
+		const { rerender } = render(layout('/photo'))
+		mockPlaybackState = { ...mockPlaybackState, isPlaying: false }
+		rerender(layout('/photo'))
+		expect(screen.getByTestId('global-mini-player')).toBeInTheDocument()
 		expect(screen.getByTestId('app-shell')).not.toHaveClass('has-mini-player')
 	})
 
-	test('removes the global controls and their layout row when paused', () => {
-		mockPlaybackState = { currentMusic: { id: 'track-1' }, isPlaying: false }
-		renderLayout('/video')
-
+	test('hides the record when the selected track is removed', () => {
+		mockPlaybackState = { currentMusic: { id: 'track-1' }, isPlaying: true }
+		const { rerender } = render(layout('/photo'))
+		mockPlaybackState = { currentMusic: null, isPlaying: false }
+		rerender(layout('/photo'))
 		expect(screen.queryByTestId('global-mini-player')).not.toBeInTheDocument()
-		expect(screen.getByTestId('app-shell')).not.toHaveClass('has-mini-player')
 	})
 })

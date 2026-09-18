@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { NotificationProvider } from './utils/NotificationProvider'
 import Header from './component/Header/Header'
@@ -11,14 +12,20 @@ import './app.scss'
 export const PlayerAwareLayout = () => {
 	const location = useLocation()
 	const { currentMusic, isPlaying } = useMusicPlayer()
+	// Session-only: a restored selection must not show the record before first playback.
+	const [hasPlaybackStarted, setHasPlaybackStarted] = useState(false)
+	useEffect(() => {
+		if (isPlaying) setHasPlaybackStarted(true)
+	}, [isPlaying])
 	const showMiniPlayer = shouldShowGlobalMiniPlayer({
 		pathname: location.pathname,
 		currentMusic,
-		isPlaying
+		isPlaying,
+		hasPlaybackStarted
 	})
 
 	return (
-		<div className={`app_container${showMiniPlayer ? ' has-mini-player' : ''}`} data-testid="app-shell">
+		<div className="app_container" data-testid="app-shell">
 			<Header />
 			<div className='main_container'>
 				<LeftNav />
@@ -39,13 +46,13 @@ function App() {
 	return (
 		<NotificationProvider>
 		{
-			isSlideShow 
+			isSlideShow
 			? (
 				// 播放窗口极简模式
 				<div className="slideshow_layout">
 					<Routes />
 				</div>
-			) 
+			)
 			: (
 				// 正常主界面
 				<MusicPlayerProvider>
