@@ -2,6 +2,7 @@ import { useLocation } from 'react-router-dom'
 import { NotificationProvider } from './utils/NotificationProvider'
 import Header from './component/Header/Header'
 import LeftNav from './component/LeftNav/LeftNav'
+import LibraryToolbar from './component/Library/LibraryToolbar'
 import Routes from './component/Routes/Routes'
 import MiniPlayer from './component/Player/MiniPlayer'
 import { shouldShowGlobalMiniPlayer } from './component/Player/playerVisibility'
@@ -23,7 +24,8 @@ export const PlayerAwareLayout = () => {
 			<div className='main_container'>
 				<LeftNav />
 				<div className='right_container'>
-					<Routes />
+					<LibraryToolbar />
+					<div className="page_container"><Routes /></div>
 				</div>
 			</div>
 			{showMiniPlayer && <MiniPlayer />}

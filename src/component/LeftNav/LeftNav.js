@@ -6,6 +6,8 @@ import HomeRoundedIcon from '@mui/icons-material/HomeRounded'
 import MusicNoteRoundedIcon from '@mui/icons-material/MusicNoteRounded'
 import VideocamRoundedIcon from '@mui/icons-material/VideocamRounded'
 import PhotoRoundedIcon from '@mui/icons-material/PhotoRounded'
+import StorageRoundedIcon from '@mui/icons-material/StorageRounded'
+import portrait from '../../assets/utaha-avatar.jpg'
 import './LeftNav.scss'
 
 const navItems = [
@@ -21,9 +23,12 @@ const preventNavigationDrag = (event) => event.preventDefault()
 
 const LeftNav = () => (
     <aside className="sideBar_container" aria-label="主导航">
+        <div className="sideBar_brand"><img src={portrait} alt="" draggable={false} /><div><strong>Utaha.</strong><small>PRIVATE SHELF</small></div></div>
         <nav className="sideBar">
-            <div className="sideBar_sectionLabel">媒体库</div>
-            {navItems.map(({ to, label, Icon, end }) => (
+            {[{ label: '', items: navItems.slice(0, 1) }, { label: '媒体库', items: navItems.slice(1, 4) }, { label: '我的', items: navItems.slice(4) }].map(group => (
+                <div className="sideBar_group" key={group.label || 'home'}>
+                {group.label && <div className="sideBar_sectionLabel">{group.label}</div>}
+                {group.items.map(({ to, label, Icon, end }) => (
                 <NavLink
                     key={to}
                     to={to}
@@ -37,8 +42,11 @@ const LeftNav = () => (
                     <Icon className="nav-icon" aria-hidden="true" />
                     <span className="nav-txt">{label}</span>
                 </NavLink>
+                ))}
+                </div>
             ))}
         </nav>
+        <div className="sideBar_footer"><StorageRoundedIcon aria-hidden="true" /><span>本地媒体</span></div>
     </aside>
 )
 

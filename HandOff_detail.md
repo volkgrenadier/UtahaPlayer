@@ -1,6 +1,22 @@
 # Utaha Player Detailed HandOff
 
-更新时间：2026-09-09（Asia/Singapore）
+更新时间：2026-09-19（Asia/Singapore）
+
+## 0. Current Worktree Round Summary
+
+本轮整体 UI 重设计已写入当前工作区，package 版本仍为 0.2.1，尚未提交、打包或重新发布。内容区采用纸白背景，侧栏使用深梅色并在 1120px 以下折叠为 72px，页面共用 64px 工具栏和简洁页头。首页提供继续播放与封面卡片；音乐页提供列表、播放卡和专注播放；视频页提供媒体网格和观看页；图片页提供画布与 72px 胶片条；收藏和最近页分别使用网格与日期时间线。
+
+当前已确认的整合证据：
+
+- `CI=true npm test -- --watch=false --runInBand`：22 suites / 122 tests passed。
+- `npm run build`：production build passed。
+- `git diff --check`：exit 0。
+- T14 使用真实 Electron preload IPC 验证主页面，报告为 `.tmp/redesign-final/native/qa-report.json`，无 renderer page errors；主页面截图保存在 [`docs/design/implementation/`](docs/design/implementation/)（可直接查看 [home.png](docs/design/implementation/home.png) 与 [editor.png](docs/design/implementation/editor.png)）。这些主页面 PNG 均为 1280×800，1024×640 是独立布局检查。
+- T15 使用独立 headless Chrome 的 browser fallback 验证首页，报告为 `.tmp/redesign-final/browser-home/report.json`；播放真实浏览器 Audio 后返回首页，在 1280×800 与 1024×640 均通过标题、192/72px 侧栏、唱片停靠和无横向溢出断言。
+
+T16r2 进一步验证了 Electron 启动参数会话（报告为 `.tmp/redesign-final/native/layout-report-scale-1.25.json` 与 `.tmp/redesign-final/native/layout-report-scale-1.5.json`）：renderer DPR 1.25 与 1.5 在逻辑 1280×800 下均通过稳定磁贴、无溢出和零错误检查；`scale-150.png` 的物理 PNG 尺寸为 1920×1200。这是 Electron 模拟 DPR，不等同于真实 Windows 系统显示设置。Windows 多显示器、Snap、系统保存框以及 macOS/Linux 人工项继续保留为发布前检查。
+
+歌词关联有一项范围外静态待验证风险：`src/main.js` 的保存字段为 `lyricPath`，读取处使用 `lyricsPath`，返回值形状也与 `src/context/MusicPlayerContext.js` 期望的 `{ lyricData }` 不一致。本轮未复现、未修改，不将其写作已确认回归。
 
 ## 1. Product and Stack
 
@@ -141,7 +157,9 @@ Windows 安装/更新/卸载事件交由 `electron-squirrel-startup` 处理，�
 
 ## 10. Test Coverage
 
-自动测试当前覆盖 9 个套件、44 项：
+当前整合验证为 22 个套件、122 个测试通过；构建通过，`git diff --check` 退出码为 0。以下条目描述覆盖范围，不改变上述当前计数。
+
+2026-09-09 的历史基线为 9 个套件、44 项；该数字保留用于说明当时覆盖范围，不代表本轮整合计数：
 
 - 配置迁移、导入合并、稳定 ID 和旧时间保留
 - 首页排序、继续播放边界、10,000 条摘要大小

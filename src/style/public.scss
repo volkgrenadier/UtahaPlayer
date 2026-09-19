@@ -2,26 +2,26 @@
     color-scheme: light;
     --utaha-font-sans: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     --utaha-font-editorial: Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
-    --utaha-paper: #f4eff4;
-    --utaha-paper-bright: #fffaff;
-    --utaha-ink: #281f2b;
-    --utaha-ink-soft: #3a2941;
+    --utaha-paper: #f7f4f2;
+    --utaha-paper-bright: #fffcfa;
+    --utaha-ink: #2d2333;
+    --utaha-ink-soft: #3b2d42;
     --utaha-inverse-text: #fff6fb;
     --utaha-inverse-muted: #d5c8d4;
     --utaha-bg: var(--utaha-paper);
-    --utaha-bg-soft: #ece4eb;
-    --utaha-surface: #fbf8fb;
+    --utaha-bg-soft: #eee7eb;
+    --utaha-surface: #fffcfa;
     --utaha-surface-raised: var(--utaha-paper-bright);
-    --utaha-surface-hover: #e5dae4;
-    --utaha-border: rgba(45, 31, 49, .13);
+    --utaha-surface-hover: #eee3e8;
+    --utaha-border: #e7dfe4;
     --utaha-border-strong: rgba(45, 31, 49, .25);
-    --utaha-text: var(--utaha-ink);
-    --utaha-text-muted: #685e6b;
-    --utaha-text-subtle: #8e8191;
-    --utaha-accent: #9d2f5c;
-    --utaha-accent-hover: #7c2348;
-    --utaha-accent-bright: #d45c7b;
-    --utaha-accent-soft: rgba(157, 47, 92, .13);
+    --utaha-text: #302735;
+    --utaha-text-muted: #746b78;
+    --utaha-text-subtle: #746b78;
+    --utaha-accent: #a63d67;
+    --utaha-accent-hover: #8f3158;
+    --utaha-accent-bright: #d76a8c;
+    --utaha-accent-soft: rgba(166, 61, 103, .12);
     --utaha-on-accent: #fff7fb;
     --utaha-success: #416b56;
     --utaha-warning: #93601e;
@@ -40,13 +40,15 @@
     --utaha-motion-normal: 180ms;
     --utaha-motion-slow: 240ms;
     --utaha-titlebar-height: 48px;
-    --utaha-sidebar-width: 208px;
+    --utaha-sidebar-width: 192px;
+    --utaha-toolbar-height: 64px;
+    --utaha-page-padding: 28px;
 }
 
 // 兼容现有 SCSS，同时将旧页面纳入统一色彩系统。
-$color_main: #9d2f5c;
-$color_main_bg: #ece4eb;
-$color_main_sidebar_bg: #e9e0e8;
+$color_main: #a63d67;
+$color_main_bg: #f7f4f2;
+$color_main_sidebar_bg: #2d2333;
 $custom_transition: transform .18s ease, opacity .18s ease, color .18s ease, background-color .18s ease, border-color .18s ease;
 //  字体类
 $fontSize_small: .8rem;

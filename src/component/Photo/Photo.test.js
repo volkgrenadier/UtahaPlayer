@@ -1,13 +1,14 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { NotificationProvider } from '../../utils/NotificationProvider'
 import Photo from './Photo'
 
-jest.mock('./PhotoEditor/PhotoEditor.js', () => ({ selectedImage, onExit, onSaved }) => (
+jest.mock('./PhotoEditor/PhotoEditor.js', () => ({ selectedImage, onExit, onSaved, onDirtyChange }) => (
     <section data-testid="photo-editor">
         <span>正在编辑 {selectedImage?.title}</span>
+        <button type="button" onClick={() => onDirtyChange(true)}>模拟未保存编辑</button>
         <button type="button" onClick={onExit}>返回图片预览</button>
         <button
             type="button"
@@ -53,7 +54,7 @@ const renderPhoto = () => {
         future: { v7_relativeSplatPath: true },
     })
 
-    return render(<RouterProvider router={router} future={{ v7_startTransition: true }} />)
+    return { ...render(<RouterProvider router={router} future={{ v7_startTransition: true }} />), router }
 }
 
 describe('Photo preview and edit workflow', () => {
@@ -78,7 +79,8 @@ describe('Photo preview and edit workflow', () => {
     test('opens a read-only preview before mounting the editor', async () => {
         renderPhoto()
 
-        expect(screen.getByRole('heading', { name: '选择一张图片开始浏览' })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: '图片', exact: true })).toBeInTheDocument()
+        expect(screen.queryByRole('region', { name: '图片缩略图' })).not.toBeInTheDocument()
         const previewButton = await screen.findByRole('button', { name: '预览 Portrait' })
 
         fireEvent.click(previewButton)
@@ -110,4 +112,45 @@ describe('Photo preview and edit workflow', () => {
         expect(screen.queryByTestId('photo-editor')).not.toBeInTheDocument()
         await waitFor(() => expect(window.electronFeatures.updateSlideShowConfig).toHaveBeenCalled())
     })
+    test('uses the filmstrip during editing and protects unsaved changes when returning to the gallery', async () => {
+        renderPhoto()
+        fireEvent.click(await screen.findByRole('button', { name: '编辑 Portrait' }))
+        expect(screen.getByRole('region', { name: '图片缩略图' })).toBeInTheDocument()
+        expect(screen.queryByRole('heading', { name: '全部图片' })).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: '模拟未保存编辑' }))
+        window.confirm.mockReturnValueOnce(false)
+        fireEvent.click(screen.getByRole('button', { name: '返回图片库' }))
+        expect(screen.getByTestId('photo-editor')).toBeInTheDocument()
+        expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('未保存'))
+        window.confirm.mockReturnValueOnce(true)
+        fireEvent.click(screen.getByRole('button', { name: '返回图片库' }))
+        expect(screen.getByRole('heading', { name: '全部图片' })).toBeInTheDocument()
+        expect(screen.queryByTestId('photo-editor')).not.toBeInTheDocument()
+    })
+
+    test('keeps library removal separate from deleting local files', async () => {
+        renderPhoto()
+        fireEvent.click(await screen.findByRole('button', { name: '管理 Portrait' }))
+        fireEvent.click(screen.getByRole('menuitem', { name: '从图片库移除' }))
+        expect(await screen.findByText('还没有图片')).toBeInTheDocument()
+        expect(window.electronFeatures.updateSlideShowConfig).toHaveBeenCalledWith([], undefined)
+    })
+
+    test('handles same-page search selection without losing unsaved edits when declined', async () => {
+        const second = { ...image, id: 'photo-2', title: 'Landscape', path: 'C:\\Pictures\\Landscape.jpg', src: 'C:\\Pictures\\Landscape.jpg' }
+        window.electronFeatures.getImageListShowConfig.mockResolvedValue({ slideImagesCache: [image, second], photoPlayCount: 4 })
+        const { router } = renderPhoto()
+        fireEvent.click(await screen.findByRole('button', { name: '编辑 Portrait' }))
+        fireEvent.click(screen.getByRole('button', { name: '模拟未保存编辑' }))
+        window.confirm.mockReturnValueOnce(false)
+        await act(async () => { await router.navigate('/', { state: { mediaId: second.id } }) })
+        expect(screen.getByTestId('photo-editor')).toHaveTextContent('正在编辑 Portrait')
+        expect(window.confirm).toHaveBeenCalledTimes(1)
+        window.confirm.mockReturnValueOnce(true)
+        await act(async () => { await router.navigate('/', { state: { mediaId: second.id } }) })
+        expect(screen.getByRole('heading', { name: 'Landscape' })).toBeInTheDocument()
+        expect(screen.queryByTestId('photo-editor')).not.toBeInTheDocument()
+        expect(window.confirm).toHaveBeenCalledTimes(2)
+    })
+
 })

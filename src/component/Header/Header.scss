@@ -7,7 +7,7 @@
     padding: 0 max(16px, env(titlebar-area-x, 0px));
     padding-right: max(16px, calc(100vw - env(titlebar-area-x, 100vw) - env(titlebar-area-width, 0px)));
     border-bottom: 1px solid var(--utaha-border);
-    background: rgba(244, 239, 244, .92);
+    background: var(--utaha-surface-raised);
     backdrop-filter: blur(18px) saturate(.9);
     display: flex;
     align-items: center;

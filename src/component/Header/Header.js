@@ -13,8 +13,6 @@ const Header = () => (
         <div className="Header_brand">
             <span className="Header_mark"><BrandMark /></span>
             <span className="Header_title">Utaha Player</span>
-            <span className="Header_divider" aria-hidden="true" />
-            <span className="Header_subtitle">本地媒体中心</span>
         </div>
         <div className="Header_dragSurface" aria-hidden="true" />
     </header>

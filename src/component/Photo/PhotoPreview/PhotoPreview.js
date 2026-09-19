@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import BrokenImageOutlinedIcon from '@mui/icons-material/BrokenImageOutlined'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
@@ -27,7 +28,7 @@ const formatBytes = (bytes) => {
     return `${(size / (1024 * 1024)).toFixed(size < 10 * 1024 * 1024 ? 1 : 0)} MB`
 }
 
-const PhotoPreview = ({ image, onEdit, onPlaySlideshow }) => {
+const PhotoPreview = ({ image, onEdit, onPlaySlideshow, onBack }) => {
     const [loadState, setLoadState] = useState('loading')
     const filePath = getPath(image)
     const source = toFileUrl(image?.url || image?.src || image?.path || image?.sourcePath || '')
@@ -49,7 +50,6 @@ const PhotoPreview = ({ image, onEdit, onPlaySlideshow }) => {
         return (
             <section className="PhotoPreview_empty" aria-label="图片预览">
                 <div className="PhotoPreview_emptyMark"><ImageOutlinedIcon /></div>
-                <span>PREVIEW</span>
                 <h2>选择一张图片开始浏览</h2>
             </section>
         )
@@ -58,8 +58,8 @@ const PhotoPreview = ({ image, onEdit, onPlaySlideshow }) => {
     return (
         <section className="PhotoPreview_container" aria-label={`${title} 图片预览`}>
             <header className="PhotoPreview_header">
+                <button className="PhotoPreview_back" type="button" aria-label="返回图片库" onClick={onBack}><ArrowBackIcon /></button>
                 <div className="PhotoPreview_heading">
-                    <span>图片预览</span>
                     <h2 title={title}>{title}</h2>
                     {details.length > 0 && <p>{details.join('  ·  ')}</p>}
                 </div>

@@ -37,8 +37,7 @@ describe('HomeGuide', () => {
 
         renderHome()
 
-        expect(await screen.findByRole('heading', { name: '从你的本地媒体开始' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: /添加本地媒体/ })).toBeInTheDocument()
+        expect(await screen.findByRole('heading', { name: '媒体库为空' })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /添加音乐/ })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /添加视频/ })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /添加图片/ })).toBeInTheDocument()
@@ -76,7 +75,7 @@ describe('HomeGuide', () => {
         renderHome()
 
         expect(await screen.findByRole('status')).toHaveTextContent('媒体索引不可用')
-        expect(screen.getByRole('heading', { name: '从你的本地媒体开始' })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: '媒体库为空' })).toBeInTheDocument()
     })
 
     test('exposes a loading state while the summary is pending', () => {

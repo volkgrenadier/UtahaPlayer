@@ -36,4 +36,13 @@ describe('VinylPlayer', () => {
         expect(player).toHaveStyle('--vinyl-label: #9d2f5c')
         expect(screen.queryByText(/自然衔接/)).not.toBeInTheDocument()
     })
+
+    test('falls back when a cover fails and retries for a different track', () => {
+        const { rerender } = render(<VinylPlayer compact coverImage="blob:broken" />)
+        fireEvent.error(screen.getByTestId('vinyl-cover'))
+        expect(screen.queryByTestId('vinyl-cover')).not.toBeInTheDocument()
+        expect(screen.getByText('U')).toBeInTheDocument()
+        rerender(<VinylPlayer compact coverImage="blob:next" />)
+        expect(screen.getByTestId('vinyl-cover')).toHaveAttribute('src', 'blob:next')
+    })
 })

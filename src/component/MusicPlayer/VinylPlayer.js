@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useState } from 'react'
+import { toFileUrl } from '../../utils/mediaUrl'
 import './VinylPlayer.scss'
 
 const VinylPlayer = ({
@@ -6,9 +7,13 @@ const VinylPlayer = ({
     labelColor = '#9d2f5c',
     coverImage = null,
     onTogglePlay = null,
+    compact = false,
     className = '',
     style = {},
 }) => {
+    const coverSource = toFileUrl(coverImage)
+    const [failedCover, setFailedCover] = useState(null)
+    const hasCover = Boolean(coverSource && failedCover !== coverSource)
     const interactive = typeof onTogglePlay === 'function'
     const handleKeyDown = (event) => {
         if (!interactive || (event.key !== 'Enter' && event.key !== ' ')) return
@@ -18,7 +23,7 @@ const VinylPlayer = ({
 
     return (
         <div
-            className={`VinylPlayer_container${isPlaying ? ' is-playing' : ''}${className ? ` ${className}` : ''}`}
+            className={`VinylPlayer_container${isPlaying ? ' is-playing' : ''}${compact ? ' is-compact' : ''}${className ? ` ${className}` : ''}`}
             role={interactive ? 'button' : 'img'}
             tabIndex={interactive ? 0 : -1}
             aria-label={interactive ? (isPlaying ? '暂停唱片播放' : '开始唱片播放') : 'Utaha 唱片播放视觉'}
@@ -28,23 +33,13 @@ const VinylPlayer = ({
         >
             <div className="VinylPlayer_ambient" aria-hidden="true" />
             <div className="VinylPlayer_stage">
-                <div className="VinylPlayer_caption">
-                    <span className="VinylPlayer_eyebrow">UTAHA ANALOG MODE</span>
-                    <strong>{isPlaying ? '唱针已经落下' : '等待下一段旋律'}</strong>
-                    <span className="VinylPlayer_state">
-                        <i aria-hidden="true" />
-                        {isPlaying ? 'PLAYING · 33⅓ RPM' : 'PAUSED · 33⅓ RPM'}
-                    </span>
-                </div>
-
                 <div className="VinylPlayer_deck" aria-hidden="true">
-                    <span className="VinylPlayer_deckBrand">U / 01</span>
                     <div className="VinylPlayer_platter" />
                     <div className="VinylPlayer_record" data-testid="vinyl-record">
                         <span className="VinylPlayer_recordShine" />
                         <span className="VinylPlayer_label">
-                            {coverImage
-                                ? <img src={coverImage} alt="" data-testid="vinyl-cover" />
+                            {hasCover
+                                ? <img src={coverSource} alt="" data-testid="vinyl-cover" onError={() => setFailedCover(coverSource)} />
                                 : (
                                     <span className="VinylPlayer_monogram">
                                         <b>U</b>

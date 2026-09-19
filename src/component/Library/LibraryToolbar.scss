@@ -1,0 +1,35 @@
+@import '../../style/public.scss';
+
+.LibraryToolbar {
+    min-width: 0; height: var(--utaha-toolbar-height); padding: 0 var(--utaha-page-padding);
+    display: flex; align-items: center; gap: 20px; border-bottom: 1px solid var(--utaha-border);
+    background: var(--utaha-surface-raised); position: relative; z-index: 100;
+    &_breadcrumb { color: var(--utaha-text-muted); font-size: 12px; white-space: nowrap; span { color: var(--utaha-text); margin-left: 5px; } }
+    &_search {
+        margin-left: auto; width: min(360px, 48%); min-width: 170px; position: relative; height: 36px;
+        display: flex; align-items: center; gap: 9px; padding: 0 11px; border: 1px solid transparent; border-radius: 8px; background: var(--utaha-bg);
+        &:focus-within { border-color: var(--utaha-accent); }
+        > svg { color: var(--utaha-text-muted); font-size: 18px; }
+        input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--utaha-text); font-size: 12px; outline: 0; }
+    }
+    &_results {
+        position: absolute; top: 44px; right: 0; width: min(420px, calc(100vw - 100px)); max-height: min(420px, calc(100vh - 170px));
+        padding: 6px; overflow: auto; border: 1px solid var(--utaha-border); border-radius: 10px; background: var(--utaha-surface-raised); box-shadow: var(--utaha-shadow-lg);
+        @include hoverShowScrollBar;
+        > p { padding: 14px; margin: 0; font-size: 12px; color: var(--utaha-text-muted); }
+        > a { display: flex; align-items: center; gap: 10px; padding: 9px; border-radius: 7px; color: var(--utaha-text); text-decoration: none; &:hover { background: var(--utaha-bg); } }
+        .MediaArtwork { width: 40px; height: 40px; border-radius: 5px; flex: 0 0 auto; }
+        a > span:last-child { min-width: 0; strong, small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } strong { font-size: 13px; font-weight: 600; } small { margin-top: 2px; font-size: 11px; color: var(--utaha-text-muted); } }
+    }
+    &_import { position: relative; flex: 0 0 auto; }
+    &_importButton {
+        height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 8px;
+        background: var(--utaha-ink); color: var(--utaha-inverse-text); font-size: 12px; cursor: pointer;
+        svg { font-size: 17px; } &:hover { background: var(--utaha-ink-soft); } &:disabled { opacity: .6; cursor: wait; }
+    }
+    &_importMenu { position: absolute; top: 44px; right: 0; width: 198px; padding: 6px; background: var(--utaha-surface-raised); border: 1px solid var(--utaha-border); border-radius: 10px; box-shadow: var(--utaha-shadow-lg);
+        button { width: 100%; padding: 10px; display: flex; align-items: center; gap: 9px; background: transparent; border: 0; border-radius: 6px; color: var(--utaha-text); text-align: left; font-size: 12px; cursor: pointer; &:hover { background: var(--utaha-bg); } svg { font-size: 18px; color: var(--utaha-accent); } }
+    }
+    &_notice { position: absolute; top: calc(100% + 8px); right: var(--utaha-page-padding); max-width: calc(100% - 40px); padding: 10px 12px; display: flex; align-items: center; gap: 12px; border: 1px solid var(--utaha-border); border-radius: 8px; background: var(--utaha-surface-raised); box-shadow: var(--utaha-shadow-sm); font-size: 12px; color: var(--utaha-danger); button { border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; color: inherit; } svg { font-size: 17px; } }
+}
+@media (max-width: 760px) { .LibraryToolbar { gap: 10px; &_breadcrumb { display: none; } &_search { flex: 1; width: auto; min-width: 0; } } }

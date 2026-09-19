@@ -16,8 +16,8 @@ describe('native window configuration', () => {
             titleBarStyle: 'hidden',
             backgroundMaterial: 'mica',
             titleBarOverlay: {
-                color: '#f4eff4',
-                symbolColor: '#281f2b',
+                color: '#fffcfa',
+                symbolColor: '#302735',
                 height: 48,
             },
         });

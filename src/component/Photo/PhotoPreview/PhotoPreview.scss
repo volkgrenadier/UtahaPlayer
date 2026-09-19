@@ -296,3 +296,12 @@
     .PhotoPreview_loading > span { animation: none; }
     .PhotoPreview_image { transition: none; }
 }
+
+/* Preview shares the editor frame; the library is a compact filmstrip below. */
+.PhotoPreview_container { padding: 0; gap: 0; background: var(--utaha-surface); }
+.PhotoPreview_header { align-items: center; gap: 14px; padding: 14px 18px; border-bottom: 1px solid var(--utaha-border); }
+.PhotoPreview_heading { flex: 1; h2 { font-size: 18px; max-width: none; line-height: 1.3; } p { margin-top: 4px; font-size: 11px; } }
+.PhotoPreview_back { width: 34px; height: 34px; flex: 0 0 34px; display: grid; place-items: center; background: none; color: var(--utaha-text-muted); border: 1px solid var(--utaha-border); border-radius: 8px; cursor: pointer; svg { font-size: 18px; } }
+.PhotoPreview_stage { border: 0; border-radius: 0; box-shadow: none; }
+.PhotoPreview_footer { padding: 9px 18px; border-top: 1px solid var(--utaha-border); > div { display: flex; align-items: center; gap: 10px; span { font-size: 11px; white-space: nowrap; } strong { max-width: none; } } }
+@media (max-width: 1120px) { .PhotoPreview_header { padding: 12px; } .PhotoPreview_heading h2 { font-size: 16px; } .PhotoPreview_image { max-width: calc(100% - 28px); max-height: calc(100% - 28px); } }

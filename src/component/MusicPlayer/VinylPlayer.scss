@@ -373,3 +373,34 @@
 	.VinylPlayer_state > i,
 	.VinylPlayer_statusLight { animation: none !important; }
 }
+
+// Library card and focus stage share the same record; only the surrounding deck changes.
+.VinylPlayer_container {
+    background: transparent;
+    color: var(--utaha-inverse-text);
+    .VinylPlayer_ambient { display: none; }
+    .VinylPlayer_stage { display: grid; grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 0; }
+    .VinylPlayer_deck { justify-self: center; width: min(100%, 480px); aspect-ratio: 1.2; background: linear-gradient(145deg, #46344f, #33263b); box-shadow: 0 14px 32px rgba(0, 0, 0, .16); border-radius: 16px; }
+    .VinylPlayer_record { animation-duration: 12s; }
+}
+.VinylPlayer_container.is-compact {
+    width: min(100%, 246px);
+    height: auto;
+    aspect-ratio: 1;
+    overflow: visible;
+    .VinylPlayer_stage { padding: 0; }
+    .VinylPlayer_deck { width: 100%; height: 100%; aspect-ratio: 1; border: 0; border-radius: 50%; background: transparent; box-shadow: none; overflow: visible; &::after { display: none; } }
+    .VinylPlayer_tonearm, .VinylPlayer_speedControl, .VinylPlayer_platter { display: none; }
+    .VinylPlayer_record { width: 100%; top: 50%; left: 0; box-shadow: 0 0 0 2px rgba(255, 255, 255, .16), 0 12px 30px rgba(0, 0, 0, .25); }
+    .VinylPlayer_label { width: 43%; }
+}
+@media (max-height: 720px) {
+    .VinylPlayer_container.is-compact { width: 142px; }
+    .MusicPlayer_container.is-focus .VinylPlayer_deck { max-width: 260px; }
+}
+.MusicPlayer_container.is-focus .VinylPlayer_stage {
+    container-type: size;
+}
+.MusicPlayer_container.is-focus .VinylPlayer_deck {
+    width: min(100%, 480px, calc(100cqh * 1.2));
+}

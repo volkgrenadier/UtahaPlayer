@@ -162,3 +162,38 @@
 	.immersiveLyrics_container { animation: none; }
 	.immersiveLyrics_container .content_container .lyrics_container .lyrics_item { transform: none; }
 }
+
+.MusicPlayer_visual .immersiveLyrics_container {
+    min-height: 240px;
+    background: transparent;
+    animation: none;
+    .background_layer, .glass_overlay { display: none; }
+    .content_container { width: 100%; padding: 8px 12px; text-align: left; }
+    .content_container .song_info { padding-bottom: 12px; .title { font-size: 13px; font-weight: 500; } .artist { font-size: 11px; margin-top: 4px; } }
+    .content_container .lyrics_container { align-items: stretch; justify-content: safe center; }
+    .content_container .lyrics_container .lyrics_item {
+        flex-shrink: 0;
+        max-width: 100%;
+        min-height: 36px;
+        margin: 4px 0;
+        padding: 8px 4px;
+        border: 0;
+        background: transparent;
+        text-align: left;
+        font-family: var(--utaha-font-editorial);
+        font-size: 16px;
+        white-space: pre-line;
+        line-height: 1.6;
+        &.active { font-size: 22px; transform: none; }
+        &.empty { color: var(--utaha-inverse-muted); font-family: var(--utaha-font-sans); font-size: 14px; }
+        &:hover:not(:disabled) { background: rgba(255, 247, 251, .06); }
+    }
+}
+@media (max-height: 720px) {
+    .MusicPlayer_visual .immersiveLyrics_container { min-height: 190px; .content_container .lyrics_container .lyrics_item { margin: 2px 0; padding-block: 5px; font-size: 14px; &.active { font-size: 18px; } } }
+}
+.MusicPlayer_visual.lyrics-only .immersiveLyrics_container {
+    .content_container { max-width: 760px; text-align: center; }
+    .content_container .lyrics_container { align-items: center; }
+    .content_container .lyrics_container .lyrics_item { text-align: center; }
+}

@@ -121,7 +121,7 @@ const useDocumentHistory = () => {
     }
 }
 
-const ToolButton = ({ active = false, disabled = false, label, children, ...buttonProps }) => (
+const ToolButton = ({ active = false, disabled = false, label, text, children, ...buttonProps }) => (
     <Tooltip title={label} enterDelay={450}>
         <span className="PhotoEditor_toolButtonWrap">
             <button
@@ -133,6 +133,7 @@ const ToolButton = ({ active = false, disabled = false, label, children, ...butt
                 aria-pressed={active || undefined}
             >
                 {children}
+                {text && <span>{text}</span>}
             </button>
         </span>
     </Tooltip>
@@ -145,6 +146,7 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
     const transformerRef = useRef(null)
     const isDrawingRef = useRef(false)
     const activeLineIdRef = useRef(null)
+    const propertiesToggleRef = useRef(null)
 
     const [containerSize, setContainerSize] = useState({ width: 800, height: 600 })
     const [sourceImage, setSourceImage] = useState(null)
@@ -160,6 +162,24 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
     const [overwriteDialogOpen, setOverwriteDialogOpen] = useState(false)
     const [saving, setSaving] = useState(false)
     const [saveNotice, setSaveNotice] = useState(null)
+    const [propertiesOpen, setPropertiesOpen] = useState(() => window.innerWidth > 1120)
+
+    const closeProperties = useCallback(() => {
+        setPropertiesOpen(false)
+        propertiesToggleRef.current?.focus()
+    }, [])
+
+    const selectTool = (mode) => {
+        setEditMode(mode)
+        if (mode !== 'pan') setPropertiesOpen(true)
+    }
+
+    useEffect(() => {
+        const query = window.matchMedia('(max-width: 1120px)')
+        const updateLayout = () => setPropertiesOpen(!query.matches)
+        query.addEventListener('change', updateLayout)
+        return () => query.removeEventListener('change', updateLayout)
+    }, [])
 
     const {
         document,
@@ -295,7 +315,7 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
             visibleWidth,
             visibleHeight,
             containerSize.width,
-            containerSize.height,
+            Math.max(1, containerSize.height - 46),
         ))
     }, [containerSize.height, containerSize.width, visibleHeight, visibleWidth])
 
@@ -432,6 +452,7 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
             height: document.height - insetY * 2,
         })
         setEditMode('crop')
+        setPropertiesOpen(true)
     }, [document])
 
     const confirmCrop = useCallback(() => {
@@ -551,30 +572,31 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
             } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
                 event.preventDefault()
                 handleSave('copy')
-            } else if (event.key === 'Escape' && editMode === 'crop') {
-                cancelCrop()
+            } else if (event.key === 'Escape') {
+                if (editMode === 'crop') cancelCrop()
+                else if (propertiesOpen) closeProperties()
             }
         }
         window.addEventListener('keydown', handleKeyDown)
         return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [cancelCrop, editMode, handleSave, redo, undo])
+    }, [cancelCrop, closeProperties, editMode, handleSave, propertiesOpen, redo, undo])
 
     if (!selectedImage) {
-        return <div className="PhotoEditor_empty">从左侧图库选择一张图片开始查看或编辑</div>
+        return <div className="PhotoEditor_empty">选择一张图片开始编辑</div>
     }
 
     const crop = cropRect && document ? clampCropRect(cropRect, document.width, document.height) : null
     const fileName = sourceFileName || getDisplayName(sourcePath)
 
     return (
-        <div className="PhotoEditor_container">
+        <div className={`PhotoEditor_container ${propertiesOpen ? 'properties-open' : 'properties-closed'}`}>
             <header className="PhotoEditor_header">
                 <div className="PhotoEditor_identity">
                     <button className="PhotoEditor_backButton" type="button" onClick={onExit} aria-label="返回图片预览">
                         <ArrowBackIcon />
                     </button>
                     <div className="PhotoEditor_fileInfo">
-                        <span className="PhotoEditor_modeLabel">编辑模式</span>
+                        <span className="PhotoEditor_modeLabel">图片编辑</span>
                         <strong title={sourcePath}>{fileName}</strong>
                         {document && (
                             <span>{Math.round(document.width)} × {Math.round(document.height)} px</span>
@@ -583,160 +605,117 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
                     </div>
                 </div>
 
-                <div className="PhotoEditor_saveGroup">
-                    <button
-                        className="PhotoEditor_savePrimary"
-                        type="button"
-                        onClick={() => handleSave('copy')}
-                        disabled={saving || loadState.status !== 'ready'}
-                    >
-                        <SaveIcon />
-                        {saving ? '保存中…' : isGif ? '保存静态副本' : '保存副本'}
-                    </button>
-                    <button
-                        className="PhotoEditor_saveMore"
-                        type="button"
-                        aria-label="更多保存选项"
-                        aria-haspopup="menu"
-                        onClick={(event) => setSaveMenuAnchor(event.currentTarget)}
-                        disabled={saving || loadState.status !== 'ready'}
-                    >
-                        <ArrowDropDownIcon />
-                    </button>
-                    <Menu
-                        anchorEl={saveMenuAnchor}
-                        open={Boolean(saveMenuAnchor)}
-                        onClose={() => setSaveMenuAnchor(null)}
-                    >
-                        <MenuItem onClick={() => handleSave('copy')}>
-                            {isGif ? '保存为静态 PNG 副本' : '保存副本…'}
-                        </MenuItem>
-                        <MenuItem
-                            disabled={isGif}
-                            className="PhotoEditor_overwriteMenuItem"
-                            onClick={() => {
-                                setSaveMenuAnchor(null)
-                                setOverwriteDialogOpen(true)
-                            }}
+                <div className="PhotoEditor_headerActions">
+                    <ToolButton label="撤销 (Ctrl+Z)" disabled={!canUndo || saving} onClick={undo}><UndoIcon /></ToolButton>
+                    <ToolButton label="重做 (Ctrl+Y)" disabled={!canRedo || saving} onClick={redo}><RedoIcon /></ToolButton>
+                    <button ref={propertiesToggleRef} className="PhotoEditor_propertiesToggle" type="button" aria-label={propertiesOpen ? '收起工具设置' : '展开工具设置'} aria-expanded={propertiesOpen} aria-controls="photo-editor-properties" onClick={() => setPropertiesOpen((current) => !current)}><TuneIcon /></button>
+                    <div className="PhotoEditor_saveGroup">
+                        <button
+                            className="PhotoEditor_savePrimary"
+                            type="button"
+                            onClick={() => handleSave('copy')}
+                            disabled={saving || loadState.status !== 'ready'}
                         >
-                            覆盖原图…
-                        </MenuItem>
-                    </Menu>
+                            <SaveIcon />
+                            {saving ? '保存中…' : isGif ? '保存静态副本' : '保存副本'}
+                        </button>
+                        <button
+                            className="PhotoEditor_saveMore"
+                            type="button"
+                            aria-label="更多保存选项"
+                            aria-haspopup="menu"
+                            onClick={(event) => setSaveMenuAnchor(event.currentTarget)}
+                            disabled={saving || loadState.status !== 'ready'}
+                        >
+                            <ArrowDropDownIcon />
+                        </button>
+                        <Menu
+                            anchorEl={saveMenuAnchor}
+                            open={Boolean(saveMenuAnchor)}
+                            onClose={() => setSaveMenuAnchor(null)}
+                        >
+                            <MenuItem onClick={() => handleSave('copy')}>
+                                {isGif ? '保存为静态 PNG 副本' : '保存副本…'}
+                            </MenuItem>
+                            <MenuItem
+                                disabled={isGif}
+                                className="PhotoEditor_overwriteMenuItem"
+                                onClick={() => {
+                                    setSaveMenuAnchor(null)
+                                    setOverwriteDialogOpen(true)
+                                }}
+                            >
+                                覆盖原图…
+                            </MenuItem>
+                        </Menu>
+                    </div>
                 </div>
             </header>
 
-            <div className="PhotoEditor_toolbar" aria-label="图片编辑工具栏">
-                <div className="PhotoEditor_toolGroup">
-                    <ToolButton label="平移与缩放" active={editMode === 'pan'} onClick={() => setEditMode('pan')}>
-                        <PanToolAltIcon />
-                    </ToolButton>
-                    <ToolButton label="左旋转 90°" onClick={() => commit((current) => rotateDocument(current, 'counterclockwise'))}>
-                        <RotateLeftIcon />
-                    </ToolButton>
-                    <ToolButton label="右旋转 90°" onClick={() => commit((current) => rotateDocument(current, 'clockwise'))}>
-                        <RotateRightIcon />
-                    </ToolButton>
-                    <ToolButton label="水平翻转" onClick={() => commit((current) => flipDocument(current, 'x'))}>
-                        <FlipIcon />
-                    </ToolButton>
-                    <ToolButton label="垂直翻转" onClick={() => commit((current) => flipDocument(current, 'y'))}>
-                        <FlipIcon className="PhotoEditor_flipVertical" />
-                    </ToolButton>
-                    <ToolButton label="裁剪" active={editMode === 'crop'} onClick={activateCrop}>
-                        <CropIcon />
-                    </ToolButton>
+            <div className="PhotoEditor_toolbar" role="toolbar" aria-label="图片编辑工具栏">
+                <div className="PhotoEditor_toolGroup" aria-label="变换">
+                    <span className="PhotoEditor_groupLabel">变换</span>
+                    <ToolButton label="平移与缩放" text="平移" active={editMode === 'pan'} onClick={() => selectTool('pan')}><PanToolAltIcon /></ToolButton>
+                    <ToolButton label="裁剪" text="裁剪" active={editMode === 'crop'} onClick={activateCrop}><CropIcon /></ToolButton>
+                    <ToolButton label="旋转与翻转" text="旋转" active={editMode === 'transform'} onClick={() => selectTool('transform')}><RotateRightIcon /></ToolButton>
                 </div>
-
-                <div className="PhotoEditor_toolGroup">
-                    <ToolButton label="画笔" active={editMode === 'draw'} onClick={() => setEditMode('draw')}>
-                        <BrushIcon />
-                    </ToolButton>
-                    <ToolButton label="添加文字" active={editMode === 'text'} onClick={() => setEditMode('text')}>
-                        <TextFieldsIcon />
-                    </ToolButton>
-                    <ToolButton label="亮度与对比度" active={editMode === 'filter'} onClick={() => setEditMode('filter')}>
-                        <TuneIcon />
-                    </ToolButton>
+                <div className="PhotoEditor_toolGroup" aria-label="标注">
+                    <span className="PhotoEditor_groupLabel">标注</span>
+                    <ToolButton label="画笔" text="画笔" active={editMode === 'draw'} onClick={() => selectTool('draw')}><BrushIcon /></ToolButton>
+                    <ToolButton label="添加文字" text="文字" active={editMode === 'text'} onClick={() => selectTool('text')}><TextFieldsIcon /></ToolButton>
                 </div>
-
-                <div className="PhotoEditor_toolGroup PhotoEditor_historyTools">
-                    <ToolButton label="撤销 (Ctrl+Z)" disabled={!canUndo || saving} onClick={undo}>
-                        <UndoIcon />
-                    </ToolButton>
-                    <ToolButton label="重做 (Ctrl+Y)" disabled={!canRedo || saving} onClick={redo}>
-                        <RedoIcon />
-                    </ToolButton>
-                    <ToolButton label="适合窗口" onClick={resetView}>
-                        <RestartAltIcon />
-                    </ToolButton>
-                    <ToolButton label="按住查看原图" disabled={!sourceImage}
-                        onPointerDown={() => setCompareOriginal(true)}
-                        onPointerUp={() => setCompareOriginal(false)}
-                        onPointerCancel={() => setCompareOriginal(false)}
-                        onPointerLeave={() => setCompareOriginal(false)}
-                    >
-                        <CompareIcon />
-                    </ToolButton>
-                    <button className="PhotoEditor_resetEdits" type="button" onClick={resetEdits} disabled={!dirty || saving}>
-                        重置编辑
-                    </button>
+                <div className="PhotoEditor_toolGroup" aria-label="调整">
+                    <span className="PhotoEditor_groupLabel">调整</span>
+                    <ToolButton label="亮度与对比度" text="调整" active={editMode === 'filter'} onClick={() => selectTool('filter')}><TuneIcon /></ToolButton>
                 </div>
             </div>
 
-            {editMode === 'draw' && document && (
-                <div className="PhotoEditor_optionsBar">
-                    <span>画笔</span>
-                    <label className="PhotoEditor_colorField">
-                        <span>颜色</span>
-                        <input type="color" value={drawColor} onChange={(event) => setDrawColor(event.target.value)} />
-                    </label>
-                    <label className="PhotoEditor_sliderField">
-                        <span>粗细</span>
-                        <Slider
-                            value={drawWidth}
-                            min={1}
-                            max={Math.max(20, Math.round(Math.max(document.width, document.height) / 80))}
-                            step={1}
-                            onChange={(_, value) => setDrawWidth(value)}
-                            valueLabelDisplay="auto"
-                        />
-                    </label>
-                </div>
-            )}
-
-            {editMode === 'filter' && document && (
-                <div className="PhotoEditor_optionsBar PhotoEditor_filterBar">
-                    <label className="PhotoEditor_sliderField">
-                        <span>亮度 {Math.round(document.brightness * 100)}</span>
-                        <Slider
-                            value={document.brightness}
-                            min={-1}
-                            max={1}
-                            step={0.01}
-                            onChange={(_, value) => commit((current) => ({ ...current, brightness: value }))}
-                        />
-                    </label>
-                    <label className="PhotoEditor_sliderField">
-                        <span>对比度 {Math.round(document.contrast)}</span>
-                        <Slider
-                            value={document.contrast}
-                            min={-100}
-                            max={100}
-                            step={1}
-                            onChange={(_, value) => commit((current) => ({ ...current, contrast: value }))}
-                        />
-                    </label>
-                </div>
-            )}
-
-            {editMode === 'crop' && crop && (
-                <div className="PhotoEditor_optionsBar PhotoEditor_cropBar">
-                    <span>裁剪区域 {Math.round(crop.width)} × {Math.round(crop.height)} px</span>
-                    <div>
-                        <button type="button" onClick={cancelCrop}>取消</button>
-                        <button className="confirm" type="button" onClick={confirmCrop}>应用裁剪</button>
+            {propertiesOpen && (
+                <aside id="photo-editor-properties" className="PhotoEditor_properties" aria-label="工具设置">
+                    <div className="PhotoEditor_propertiesHeading">
+                        <strong>{{ pan: '平移与缩放', crop: '裁剪', transform: '旋转与翻转', draw: '画笔', text: '文字', filter: '亮度与对比度' }[editMode]}</strong>
+                        <button type="button" aria-label="关闭工具设置" onClick={closeProperties}>×</button>
                     </div>
-                </div>
+                    {editMode === 'pan' && (
+                        <div className="PhotoEditor_optionsBar">
+                            <p>拖动画布平移，滚轮缩放。</p>
+                            {document && <span>{Math.round(document.width)} × {Math.round(document.height)} px</span>}
+                            <button type="button" className="PhotoEditor_settingButton" onClick={resetView}><RestartAltIcon />适合窗口</button>
+                        </div>
+                    )}
+                    {editMode === 'transform' && (
+                        <div className="PhotoEditor_optionsBar PhotoEditor_transformOptions">
+                            <button type="button" className="PhotoEditor_settingButton" onClick={() => commit((current) => rotateDocument(current, 'counterclockwise'))}><RotateLeftIcon />左旋转 90°</button>
+                            <button type="button" className="PhotoEditor_settingButton" onClick={() => commit((current) => rotateDocument(current, 'clockwise'))}><RotateRightIcon />右旋转 90°</button>
+                            <button type="button" className="PhotoEditor_settingButton" onClick={() => commit((current) => flipDocument(current, 'x'))}><FlipIcon />水平翻转</button>
+                            <button type="button" className="PhotoEditor_settingButton" onClick={() => commit((current) => flipDocument(current, 'y'))}><FlipIcon className="PhotoEditor_flipVertical" />垂直翻转</button>
+                        </div>
+                    )}
+                    {(editMode === 'draw' || editMode === 'text') && document && (
+                        <div className="PhotoEditor_optionsBar">
+                            <label className="PhotoEditor_colorField"><span>颜色</span><input aria-label={editMode === 'draw' ? '画笔颜色' : '文字颜色'} type="color" value={drawColor} onChange={(event) => setDrawColor(event.target.value)} /></label>
+                            {editMode === 'draw' ? (
+                                <label className="PhotoEditor_sliderField"><span>粗细 {drawWidth} px</span>
+                                    <Slider aria-label="画笔粗细" value={drawWidth} min={1} max={Math.max(20, Math.round(Math.max(document.width, document.height) / 80))} step={1} onChange={(_, value) => setDrawWidth(value)} valueLabelDisplay="auto" />
+                                </label>
+                            ) : <p>点击画布添加文字，双击文字修改，拖动调整位置。</p>}
+                        </div>
+                    )}
+                    {editMode === 'filter' && document && (
+                        <div className="PhotoEditor_optionsBar PhotoEditor_filterBar">
+                            <label className="PhotoEditor_sliderField"><span>亮度 {Math.round(document.brightness * 100)}</span><Slider aria-label="亮度" value={document.brightness} min={-1} max={1} step={0.01} onChange={(_, value) => commit((current) => ({ ...current, brightness: value }))} /></label>
+                            <label className="PhotoEditor_sliderField"><span>对比度 {Math.round(document.contrast)}</span><Slider aria-label="对比度" value={document.contrast} min={-100} max={100} step={1} onChange={(_, value) => commit((current) => ({ ...current, contrast: value }))} /></label>
+                            <button type="button" className="PhotoEditor_settingButton" onClick={() => commit((current) => ({ ...current, brightness: 0, contrast: 0 }))}><RestartAltIcon />恢复默认</button>
+                        </div>
+                    )}
+                    {editMode === 'crop' && crop && (
+                        <div className="PhotoEditor_optionsBar PhotoEditor_cropBar">
+                            <span>{Math.round(crop.width)} × {Math.round(crop.height)} px</span><p>拖动选框边缘调整裁剪范围。</p>
+                            <div><button type="button" onClick={cancelCrop}>取消</button><button className="confirm" type="button" onClick={confirmCrop}>应用裁剪</button></div>
+                        </div>
+                    )}
+                    <div className="PhotoEditor_propertiesFooter"><button className="PhotoEditor_resetEdits" type="button" onClick={resetEdits} disabled={!dirty || saving}>重置全部编辑</button><p>保存副本，不修改原图。</p></div>
+                </aside>
             )}
 
             <div className="PhotoEditor_canvas" ref={displayAreaRef}>
@@ -863,7 +842,14 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
                 )}
 
                 {compareOriginal && <div className="PhotoEditor_compareBadge">原图</div>}
-                <div className="PhotoEditor_zoomBadge">{Math.round(view.scale * 100)}%</div>
+                <div className="PhotoEditor_viewControls">
+                    <button type="button" onClick={resetView}>适合窗口</button>
+                    <span>{Math.round(view.scale * 100)}%</span>
+                    <ToolButton label="按住查看原图" active={compareOriginal} disabled={!sourceImage}
+                        onPointerDown={() => setCompareOriginal(true)} onPointerUp={() => setCompareOriginal(false)} onPointerCancel={() => setCompareOriginal(false)} onPointerLeave={() => setCompareOriginal(false)}
+                        onKeyDown={(event) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); setCompareOriginal(true) } }}
+                        onKeyUp={(event) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); setCompareOriginal(false) } }} onBlur={() => setCompareOriginal(false)}><CompareIcon /></ToolButton>
+                </div>
             </div>
 
             {saveNotice && (

@@ -4,20 +4,20 @@ const theme = createTheme({
   palette: {
     mode: 'light',
     primary: {
-      main: '#9d2f5c',
-      light: '#c0527c',
-      dark: '#7c2348',
+      main: '#a63d67',
+      light: '#d76a8c',
+      dark: '#8f3158',
       contrastText: '#fff7fb'
     },
     background: {
-      default: '#f4eff4',
-      paper: '#fffaff'
+      default: '#f7f4f2',
+      paper: '#fffcfa'
     },
     text: {
-      primary: '#281f2b',
-      secondary: '#685e6b'
+      primary: '#302735',
+      secondary: '#746b78'
     },
-    divider: 'rgba(45, 31, 49, 0.13)',
+    divider: '#e7dfe4',
     success: { main: '#416b56' },
     warning: { main: '#93601e' },
     error: { main: '#a33e32' },
@@ -37,8 +37,8 @@ const theme = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         body: {
-          backgroundColor: '#f4eff4',
-          color: '#281f2b'
+          backgroundColor: '#f7f4f2',
+          color: '#302735'
         }
       }
     },

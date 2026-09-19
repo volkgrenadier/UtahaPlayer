@@ -8,8 +8,8 @@ function createTitleBarOptions(platform) {
     return {
         titleBarStyle: 'hidden',
         titleBarOverlay: {
-            color: '#f4eff4',
-            symbolColor: '#281f2b',
+            color: '#fffcfa',
+            symbolColor: '#302735',
             height: 48,
         },
     };
@@ -23,7 +23,7 @@ function createMainWindowOptions({ platform, isPackaged, preloadPath }) {
         minHeight: 640,
         show: false,
         title: 'Utaha Player',
-        backgroundColor: '#f4eff4',
+        backgroundColor: '#f7f4f2',
         ...(platform === 'win32' ? { backgroundMaterial: 'mica' } : {}),
         ...createTitleBarOptions(platform),
         webPreferences: {
