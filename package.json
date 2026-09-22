@@ -6,7 +6,7 @@
   "author": "Utaha Team",
   "private": true,
   "homepage": ".",
-  "main": "./src/main.js",
+  "main": "./src/desktop.js",
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.0",

@@ -1,13 +1,4 @@
 import React from 'react'
-import VideoPlayer from '../VideoPlayer/VideoPlayer';
+import VideoSurface from '../../ui/VideoSurface'
 import './Video.scss'
-
-const Video = () => {
-	return (
-		<div className='Video_container'>
-			<VideoPlayer/>
-		</div>
-	)
-}
-
-export default Video
+export default function Video(){return <div className="Video_container"><VideoSurface/></div>}

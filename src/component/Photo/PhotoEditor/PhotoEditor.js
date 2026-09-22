@@ -138,7 +138,7 @@ const ToolButton = ({ active = false, disabled = false, label, children, ...butt
     </Tooltip>
 )
 
-const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
+const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit, saveImage = null, allowOverwrite = true }) => {
     const displayAreaRef = useRef(null)
     const stageRef = useRef(null)
     const cropRectRef = useRef(null)
@@ -476,11 +476,11 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
             setSaveNotice({ tone: 'error', text: '无法确定原始文件路径，不能保存。' })
             return
         }
-        if (isGif && mode === 'overwrite') {
-            setSaveNotice({ tone: 'warning', text: 'GIF 不能覆盖保存，请保存为静态 PNG 副本。' })
+        if ((isGif || !allowOverwrite) && mode === 'overwrite') {
+            setSaveNotice({ tone: 'warning', text: allowOverwrite ? 'GIF 不能覆盖保存，请保存为静态 PNG 副本。' : '截图只能保存副本，不能覆盖采集源。' })
             return
         }
-        if (typeof window.electronFeatures?.saveEditedImage !== 'function') {
+        if (typeof (saveImage || window.electronFeatures?.saveEditedImage) !== 'function') {
             setSaveNotice({ tone: 'error', text: '当前运行环境未提供安全图片保存接口。' })
             return
         }
@@ -491,7 +491,7 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
             const format = getExportFormat(sourceDescriptor)
             const canvas = renderDocument(sourceImage, document)
             const raster = await canvasToArrayBuffer(canvas, format)
-            const result = await window.electronFeatures.saveEditedImage({
+            const result = await (saveImage || window.electronFeatures.saveEditedImage)({
                 sourcePath,
                 mode,
                 format,
@@ -520,7 +520,7 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
             }
             setSaveNotice({
                 tone: 'success',
-                text: mode === 'copy' ? '图片副本已保存并加入图库。' : '原图已安全更新。',
+                text: mode === 'copy' ? (saveImage ? '图片副本已保存。' : '图片副本已保存并加入图库。') : '原图已安全更新。',
             })
             onSaved?.(result.image, {
                 mode,
@@ -536,7 +536,7 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
             setSaving(false)
             setOverwriteDialogOpen(false)
         }
-    }, [document, isGif, onSaved, resetHistory, saving, sourceDescriptor, sourceImage, sourcePath])
+    }, [document, isGif, onSaved, resetHistory, saving, sourceDescriptor, sourceImage, sourcePath, saveImage, allowOverwrite])
 
     useEffect(() => {
         const isEditableTarget = (target) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
@@ -612,7 +612,7 @@ const PhotoEditor = ({ selectedImage, onDirtyChange, onSaved, onExit }) => {
                             {isGif ? '保存为静态 PNG 副本' : '保存副本…'}
                         </MenuItem>
                         <MenuItem
-                            disabled={isGif}
+                            disabled={isGif || !allowOverwrite}
                             className="PhotoEditor_overwriteMenuItem"
                             onClick={() => {
                                 setSaveMenuAnchor(null)

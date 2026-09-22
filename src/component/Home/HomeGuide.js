@@ -1,356 +1,52 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
-import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
-import AudiotrackRoundedIcon from '@mui/icons-material/AudiotrackRounded'
-import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded'
-import ImageRoundedIcon from '@mui/icons-material/ImageRounded'
-import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded'
-import MovieRoundedIcon from '@mui/icons-material/MovieRounded'
-import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
-import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
+import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
+import MusicNoteRoundedIcon from '@mui/icons-material/MusicNoteRounded'
+import MovieRoundedIcon from '@mui/icons-material/MovieRounded'
+import ImageRoundedIcon from '@mui/icons-material/ImageRounded'
 import { toFileUrl } from '../../utils/mediaUrl'
 import './HomeGuide.scss'
-
-const EMPTY_SUMMARY = {
-    counts: { music: 0, video: 0, photo: 0 },
-    nowPlaying: null,
-    continueItems: [],
-    recentItems: [],
-    recentAdded: [],
-    libraries: { music: [], video: [], photo: [] }
+const empty={counts:{music:0,video:0,photo:0},nowPlaying:null,continueItems:[],recentItems:[],recentAdded:[],libraries:{music:[],video:[],photo:[]}}
+const types=[['music','音乐'],['video','视频'],['photo','图片']]
+const pathOf=item=>item?.path||item?.src||item?.filename||''
+const typeOf=item=>item?.type||item?.mediaType||(item?.src?'photo':'music')
+const titleOf=item=>item?.title||item?.name||pathOf(item).split(/[\\/]/).pop()||'未命名媒体'
+const array=value=>Array.isArray(value)?value:[]
+function Artwork({item}){const[failed,setFailed]=useState(''),src=toFileUrl(item?.thumbnailUrl||item?.coverUrl||item?.thumb||(typeOf(item)==='photo'?pathOf(item):'')),Icon=typeOf(item)==='video'?MovieRoundedIcon:typeOf(item)==='photo'?ImageRoundedIcon:MusicNoteRoundedIcon;return <span className={`Home_artwork Home_artwork_${typeOf(item)}`}>{src&&src!==failed?<img src={src} alt="" onError={()=>setFailed(src)}/>:<Icon/>}</span>}
+function Card({item,kind='standard'}){
+    const position=Number(item?.playback?.positionMs??item?.positionMs??0),duration=Number(item?.playback?.durationMs??item?.durationMs??Number(item?.duration||0)*1000),percent=duration>0?Math.min(100,Math.max(0,position/duration*100)):0
+    return <Link className={`Home_mediaItem Home_mediaItem_${kind}`} to={`/${typeOf(item)}`} state={{mediaId:item.id,mediaPath:pathOf(item),resume:kind==='continue'}}><Artwork item={item}/><span className="Home_mediaMeta"><strong title={titleOf(item)}>{titleOf(item)}</strong><small>{item.artist||item.album||({music:'音乐',video:'视频',photo:'图片'}[typeOf(item)])}</small>{kind==='continue'&&<><span className="Home_resume"><PlayArrowRoundedIcon/>{typeOf(item)==='video'?'继续观看':'继续播放'}</span>{duration>0&&<span className="Home_progressTrack" aria-label={`播放进度 ${Math.round(percent)}%`}><i style={{width:`${percent}%`}}/></span>}</>}</span></Link>
 }
-
-const LIBRARIES = [
-    { type: 'music', title: '音乐', unit: '首', route: '/music', Icon: AudiotrackRoundedIcon },
-    { type: 'video', title: '视频', unit: '个', route: '/video', Icon: MovieRoundedIcon },
-    { type: 'photo', title: '图片', unit: '张', route: '/photo', Icon: ImageRoundedIcon }
-]
-
-const safeArray = (value) => Array.isArray(value) ? value : []
-
-const fileName = (value = '') => String(value).split(/[\\/]/).filter(Boolean).pop() || ''
-
-const itemType = (item) => item?.type || item?.mediaType || (item?.src ? 'photo' : 'music')
-
-const itemPath = (item) => item?.path || item?.src || item?.filename || ''
-
-const itemTitle = (item) => item?.title || item?.name || fileName(itemPath(item)) || '未命名媒体'
-
-const itemSubtitle = (item) => item?.subtitle || item?.artist || item?.album || (
-    itemType(item) === 'photo' ? '本地图片' : itemType(item) === 'video' ? '本地视频' : '本地音乐'
-)
-
-const artworkSource = (item) => toFileUrl(item?.thumbnailUrl || item?.artworkUrl || item?.picture || item?.thumb || (
-    itemType(item) === 'photo' ? itemPath(item) : ''
-))
-
-const itemRoute = (item) => ({ music: '/music', video: '/video', photo: '/photo' }[itemType(item)] || '/')
-
-const progressValue = (item) => {
-    const position = Number(item?.positionMs ?? item?.position ?? 0)
-    const duration = Number(item?.durationMs ?? item?.duration ?? 0)
-    return duration > 0 ? Math.max(0, Math.min(100, (position / duration) * 100)) : 0
-}
-
-const legacySummary = async (features) => {
-    const [musicResult, videoResult, photoResult] = await Promise.allSettled([
-        features?.getMusicList?.() ?? [],
-        features?.getVideoList?.() ?? [],
-        features?.getImageListShowConfig?.() ?? {}
-    ])
-    const music = musicResult.status === 'fulfilled' ? safeArray(musicResult.value) : []
-    const video = videoResult.status === 'fulfilled' ? safeArray(videoResult.value) : []
-    const photoConfig = photoResult.status === 'fulfilled' ? photoResult.value : {}
-    const photo = safeArray(photoConfig?.slideImagesCache)
-
-    return {
-        ...EMPTY_SUMMARY,
-        counts: { music: music.length, video: video.length, photo: photo.length },
-        recentItems: [...music.slice(0, 4), ...video.slice(0, 4), ...photo.slice(0, 4)],
-        libraries: { music: music.slice(0, 8), video: video.slice(0, 8), photo: photo.slice(0, 8) }
-    }
-}
-
-const MediaArtwork = ({ item, large = false }) => {
-    const source = artworkSource(item)
-    const type = itemType(item)
-    const Icon = type === 'video' ? MovieRoundedIcon : type === 'photo' ? ImageRoundedIcon : AudiotrackRoundedIcon
-
-    return (
-        <span className={`Home_artwork Home_artwork_${type}${large ? ' Home_artwork_large' : ''}`}>
-            {source ? <img src={source} alt="" /> : <Icon aria-hidden="true" />}
-            <span className="Home_typeBadge" aria-label={type}>{type === 'music' ? '音乐' : type === 'video' ? '视频' : '图片'}</span>
-        </span>
-    )
-}
-
-const MediaCard = ({ item, kind = 'standard' }) => (
-    <Link
-        className={`Home_mediaItem Home_mediaItem_${kind}`}
-        to={itemRoute(item)}
-        state={{ mediaId: item?.id, mediaPath: itemPath(item), resume: kind === 'continue' }}
-    >
-        <MediaArtwork item={item} large={kind === 'continue'} />
-        <span className="Home_mediaMeta">
-            <strong title={itemTitle(item)}>{itemTitle(item)}</strong>
-            <span title={itemSubtitle(item)}>{itemSubtitle(item)}</span>
-            {kind === 'continue' && (
-                <span className="Home_progressTrack" aria-label={`播放进度 ${Math.round(progressValue(item))}%`}>
-                    <span style={{ width: `${progressValue(item)}%` }} />
-                </span>
-            )}
-        </span>
-        {kind === 'continue' && <PlayArrowRoundedIcon className="Home_resumeIcon" aria-hidden="true" />}
-    </Link>
-)
-
-const Shelf = ({ title, description, icon, items, kind = 'standard', emptyText }) => {
-    if (!items.length) return null
-    return (
-        <section className="Home_shelf" aria-label={title}>
-            <div className="Home_sectionHeader">
-                <div>
-                    <h2>{icon}{title}</h2>
-                    {description && <p>{description}</p>}
-                </div>
-            </div>
-            <div className={`Home_mediaRow Home_mediaRow_${kind}`}>
-                {items.map((item, index) => (
-                    <MediaCard key={item?.id || itemPath(item) || `${title}-${index}`} item={item} kind={kind} />
-                ))}
-                {!items.length && <span>{emptyText}</span>}
-            </div>
-        </section>
-    )
-}
-
-const HomeGuide = () => {
-    const [summary, setSummary] = useState(EMPTY_SUMMARY)
-    const [loading, setLoading] = useState(true)
-    const [loadError, setLoadError] = useState('')
-    const [searchQuery, setSearchQuery] = useState('')
-    const [searchResults, setSearchResults] = useState([])
-    const [searching, setSearching] = useState(false)
-    const [importOpen, setImportOpen] = useState(false)
-    const [importing, setImporting] = useState('')
-    const mountedRef = useRef(true)
-    const loadSummary = useCallback(async () => {
-        const features = window.electronFeatures
-        try {
-            const result = typeof features?.getHomeSummary === 'function'
-                ? await features.getHomeSummary({ limitPerSection: 12 })
-                : await legacySummary(features)
-            if (!mountedRef.current) return
-            setSummary({
-                ...EMPTY_SUMMARY,
-                ...result,
-                counts: { ...EMPTY_SUMMARY.counts, ...(result?.counts || {}) },
-                continueItems: safeArray(result?.continueItems),
-                recentItems: safeArray(result?.recentItems),
-                recentAdded: safeArray(result?.recentAdded),
-                libraries: { ...EMPTY_SUMMARY.libraries, ...(result?.libraries || {}) }
-            })
-            setLoadError('')
-        } catch (error) {
-            if (mountedRef.current) setLoadError(error?.message || '媒体库读取失败')
-        } finally {
-            if (mountedRef.current) setLoading(false)
-        }
-    }, [])
-
-    useEffect(() => {
-        mountedRef.current = true
-        loadSummary()
-        const features = window.electronFeatures
-        const cleanups = ['music-list-updated', 'video-list-updated', 'photo-list-updated', 'library-updated']
-            .map(channel => features?.onMessage?.(channel, loadSummary))
-            .filter(cleanup => typeof cleanup === 'function')
-        return () => {
-            mountedRef.current = false
-            cleanups.forEach(cleanup => cleanup())
-        }
-    }, [loadSummary])
-
-    useEffect(() => {
-        const query = searchQuery.trim()
-        if (query.length < 2 || typeof window.electronFeatures?.searchLibrary !== 'function') {
-            setSearchResults([])
-            setSearching(false)
-            return undefined
-        }
-        let active = true
-        setSearching(true)
-        const timer = window.setTimeout(async () => {
-            try {
-                const results = await window.electronFeatures.searchLibrary({ query, types: ['music', 'video', 'photo'], limit: 30 })
-                if (active) setSearchResults(safeArray(results))
-            } catch {
-                if (active) setSearchResults([])
-            } finally {
-                if (active) setSearching(false)
+export default function HomeGuide(){
+    const [summary,setSummary]=useState(empty),[loading,setLoading]=useState(true),[error,setError]=useState(''),[importing,setImporting]=useState(false),[open,setOpen]=useState(false),[query,setQuery]=useState(''),[results,setResults]=useState([]),[searching,setSearching]=useState(false)
+    const live=useRef(true),searchRef=useRef(null),importRef=useRef(null),location=useLocation()
+    const load=useCallback(async()=>{
+        try{
+            const f=window.electronFeatures;let data
+            if(f?.getHomeSummary)data=await f.getHomeSummary({limitPerSection:12})
+            else{
+                const [m,v,p]=await Promise.all([f?.getMusicList?.(),f?.getVideoList?.(),f?.getImageListShowConfig?.()]);const libraries={music:array(m).map(x=>({...x,type:'music'})),video:array(v).map(x=>({...x,type:'video'})),photo:array(p?.slideImagesCache).map(x=>({...x,type:'photo'}))};data={...empty,libraries,counts:Object.fromEntries(types.map(([key])=>[key,libraries[key].length])),recentAdded:Object.values(libraries).flat().slice(0,8)}
             }
-        }, 220)
-        return () => {
-            active = false
-            window.clearTimeout(timer)
-        }
-    }, [searchQuery])
-
-    const handleImport = async (type) => {
-        const features = window.electronFeatures
-        setImportOpen(false)
-        setImporting(type)
-        try {
-            const importFolder = {
-                music: features?.importMusicFolder,
-                video: features?.importVideoFolder,
-                photo: features?.importPhotoFolder,
-            }[type]
-            if (typeof importFolder !== 'function') throw new Error('当前运行环境未提供文件夹导入接口')
-            await importFolder()
-            await loadSummary()
-        } catch (error) {
-            setLoadError(error?.message || '导入媒体失败')
-        } finally {
-            setImporting('')
-        }
-    }
-
-    const totalCount = useMemo(
-        () => Number(summary.counts.music || 0) + Number(summary.counts.video || 0) + Number(summary.counts.photo || 0),
-        [summary.counts]
-    )
-    const continueItems = useMemo(
-        () => [summary.nowPlaying, ...safeArray(summary.continueItems)].filter(Boolean).filter((item, index, list) => (
-            list.findIndex(candidate => (candidate?.id || itemPath(candidate)) === (item?.id || itemPath(item))) === index
-        )),
-        [summary.continueItems, summary.nowPlaying]
-    )
-
-    return (
-        <main className="Home_container" aria-busy={loading}>
-            <div className="Home_content">
-                <header className="Home_hero">
-                    <div className="Home_heroCopy">
-                        <span className="Home_eyebrow">LOCAL · PRIVATE · YOURS</span>
-                        <h1>从这里，继续。</h1>
-                        <p>音乐、影像与照片留在设备上，也在同一个空间里自然衔接。</p>
-                    </div>
-                    <div className="Home_commands">
-                        <div className="Home_searchWrap">
-                            <SearchRoundedIcon aria-hidden="true" />
-                            <input
-                                type="search"
-                                value={searchQuery}
-                                onChange={(event) => setSearchQuery(event.target.value)}
-                                placeholder="搜索标题、艺术家或文件名"
-                                aria-label="搜索媒体库"
-                            />
-                            {(searchQuery.trim().length >= 2 || searching) && (
-                                <div className="Home_searchResults" role="listbox">
-                                    {searching && <div className="Home_searchState">正在搜索…</div>}
-                                    {!searching && searchResults.length === 0 && <div className="Home_searchState">没有找到匹配内容</div>}
-                                    {!searching && searchResults.map((item, index) => (
-                                        <Link
-                                            key={item?.id || itemPath(item) || index}
-                                            to={itemRoute(item)}
-                                            state={{ mediaId: item?.id, mediaPath: itemPath(item) }}
-                                            onClick={() => setSearchQuery('')}
-                                        >
-                                            <MediaArtwork item={item} />
-                                            <span><strong>{itemTitle(item)}</strong><small>{itemSubtitle(item)}</small></span>
-                                        </Link>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                        <div className="Home_importWrap">
-                            <button
-                                className="Home_importButton"
-                                type="button"
-                                disabled={Boolean(importing)}
-                                onClick={() => setImportOpen(open => !open)}
-                                aria-expanded={importOpen}
-                            >
-                                <AddRoundedIcon aria-hidden="true" />
-                                {importing ? '正在导入…' : '导入媒体'}
-                                <KeyboardArrowDownRoundedIcon aria-hidden="true" />
-                            </button>
-                            {importOpen && (
-                                <div className="Home_importMenu">
-                                    <button type="button" onClick={() => handleImport('music')}><AudiotrackRoundedIcon />添加音乐文件夹</button>
-                                    <button type="button" onClick={() => handleImport('video')}><MovieRoundedIcon />添加视频文件夹</button>
-                                    <button type="button" onClick={() => handleImport('photo')}><FolderOpenRoundedIcon />添加图片文件夹</button>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </header>
-
-                {loadError && <div className="Home_notice" role="status">{loadError}</div>}
-                {loading ? (
-                    <section className="Home_loading" aria-label="正在读取媒体库">
-                        <span /><span /><span />
-                    </section>
-                ) : totalCount === 0 ? (
-                    <section className="Home_empty">
-                        <span className="Home_emptyIcon"><FolderOpenRoundedIcon /></span>
-                        <h2>从你的本地媒体开始</h2>
-                        <p>Utaha Player 不上传文件。添加音乐、视频或图片文件夹后，就可以在这里继续播放和浏览。</p>
-                        <button type="button" onClick={() => setImportOpen(true)}><AddRoundedIcon />添加本地媒体</button>
-                        <div className="Home_emptyShortcuts">
-                            {LIBRARIES.map(({ type, title, Icon }) => (
-                                <button key={type} type="button" onClick={() => handleImport(type)}><Icon />添加{title}文件夹</button>
-                            ))}
-                        </div>
-                    </section>
-                ) : (
-                    <>
-                        <Shelf
-                            title="继续"
-                            description="从离开的地方接着播放"
-                            icon={<PlayArrowRoundedIcon aria-hidden="true" />}
-                            items={continueItems}
-                            kind="continue"
-                        />
-                        <Shelf
-                            title="最近使用"
-                            description="最近播放、查看和编辑的本地内容"
-                            icon={<ScheduleRoundedIcon aria-hidden="true" />}
-                            items={safeArray(summary.recentItems)}
-                        />
-                        <Shelf title="最近加入" items={safeArray(summary.recentAdded)} />
-
-                        <section className="Home_libraries" aria-label="媒体库入口">
-                            <div className="Home_sectionHeader">
-                                <div><h2>媒体库</h2><p>按内容类型浏览你的本地收藏</p></div>
-                            </div>
-                            <div className="Home_libraryGrid">
-                                {LIBRARIES.map(({ type, title, unit, route, Icon }) => {
-                                    const preview = safeArray(summary.libraries?.[type]).slice(0, 4)
-                                    return (
-                                        <Link className="Home_libraryCard" key={type} to={route}>
-                                            <span className="Home_libraryTop">
-                                                <span className={`Home_libraryIcon Home_libraryIcon_${type}`}><Icon /></span>
-                                                <span className="Home_libraryCount"><strong>{summary.counts[type] || 0}</strong>{unit}</span>
-                                            </span>
-                                            <span className="Home_libraryTitle">{title}<ArrowForwardRoundedIcon /></span>
-                                            <span className="Home_libraryPreview">
-                                                {preview.map((item, index) => <MediaArtwork key={item?.id || itemPath(item) || index} item={item} />)}
-                                                {preview.length === 0 && <small>还没有可预览的内容</small>}
-                                            </span>
-                                        </Link>
-                                    )
-                                })}
-                            </div>
-                        </section>
-                    </>
-                )}
-            </div>
-        </main>
-    )
+            if(live.current){setSummary({...empty,...data,counts:{...empty.counts,...data?.counts},continueItems:array(data?.continueItems),recentItems:array(data?.recentItems),recentAdded:array(data?.recentAdded)});setError('')}
+        }catch(e){if(live.current)setError(e.message||'媒体库读取失败')}finally{if(live.current)setLoading(false)}
+    },[])
+    useEffect(()=>{live.current=true;load();const clean=['music-list-updated','video-list-updated','photo-list-updated','library-updated'].map(c=>window.electronFeatures?.onMessage?.(c,load));return()=>{live.current=false;clean.forEach(fn=>fn?.())}},[load])
+    useEffect(()=>{if(location.state?.focusSearch)searchRef.current?.focus();if(location.state?.openImport)setOpen(true)},[location.state])
+    useEffect(()=>{const close=e=>{if(!importRef.current?.contains(e.target))setOpen(false)};document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close)},[])
+    useEffect(()=>{
+        const term=query.trim();if(term.length<2){setResults([]);setSearching(false);return undefined}
+        let active=true;setSearching(true)
+        const timer=window.setTimeout(()=>Promise.resolve(window.electronFeatures?.searchLibrary?.({query:term,types:['music','video','photo'],limit:30})||[]).then(list=>{if(active)setResults(array(list))}).catch(()=>{if(active)setError('搜索失败，请重试')}).finally(()=>{if(active)setSearching(false)}),220)
+        return()=>{active=false;window.clearTimeout(timer)}
+    },[query])
+    const importFolder=async type=>{if(importing)return;setImporting(true);setOpen(false);try{const f=window.electronFeatures,fn={music:f?.importMusicFolder,video:f?.importVideoFolder,photo:f?.importPhotoFolder}[type];if(!fn)throw new Error('当前环境无法打开本地文件夹');await fn();await load()}catch(e){setError(e.message)}finally{if(live.current)setImporting(false)}}
+    const continued=[summary.nowPlaying,...summary.continueItems].filter(Boolean).filter((x,i,list)=>list.findIndex(y=>(y.id||pathOf(y))===(x.id||pathOf(x)))===i).filter(x=>typeOf(x)!=='photo').slice(0,2)
+    const total=Object.values(summary.counts).reduce((sum,n)=>sum+Number(n||0),0)
+    return <main className="Home_container" aria-busy={loading}><div className="Home_content"><header className="Home_header"><h1>首页</h1><div className="Home_commands"><div className="Home_searchWrap"><SearchRoundedIcon/><input ref={searchRef} type="search" aria-label="搜索媒体库" placeholder="搜索标题、艺术家或文件名" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setQuery('')}}/>{query.trim().length>=2&&<div className="Home_searchResults" aria-label="搜索结果">{searching?<p>正在搜索…</p>:!results.length?<p>没有匹配的媒体</p>:results.map(item=><Link key={item.id||pathOf(item)} to={`/${typeOf(item)}`} state={{mediaId:item.id,mediaPath:pathOf(item)}} onClick={()=>setQuery('')}><Artwork item={item}/><span>{titleOf(item)}</span></Link>)}</div>}</div><div className="Home_importWrap" ref={importRef}><button type="button" className="Ui_button primary" disabled={importing} aria-expanded={open} onClick={()=>setOpen(v=>!v)}><AddRoundedIcon/>{importing?'正在导入…':'导入媒体'}</button>{open&&<div className="Home_importMenu" role="menu">{types.map(([type,label])=><button type="button" role="menuitem" key={type} onClick={()=>importFolder(type)}>添加{label}文件夹</button>)}</div>}</div></div></header>
+        <div className="Home_libraryLinks">{types.map(([type,label])=><Link to={`/${type}`} key={type}>{label}<strong>{summary.counts[type]||0}</strong></Link>)}</div>
+        {error&&<div className="Home_notice" role="status">{error}<button type="button" onClick={load}>重试</button></div>}
+        {loading?<div className="Home_loading" aria-label="正在读取媒体库"><span/><span/><span/></div>:!total?<section className="Home_empty"><MusicNoteRoundedIcon/><h2>添加本地媒体</h2><div>{types.map(([type,label])=><button type="button" className="Ui_button" key={type} disabled={importing} onClick={()=>importFolder(type)}>添加{label}文件夹</button>)}</div></section>:<>{!!continued.length&&<section><div className="Home_sectionHeader"><h2>继续播放</h2></div><div className="Home_continueGrid">{continued.map(item=><Card item={item} key={item.id||pathOf(item)} kind="continue"/>)}</div></section>}<div className="Home_bottom"><section><div className="Home_sectionHeader"><h2>最近加入</h2></div><div className="Home_artGrid">{summary.recentAdded.slice(0,6).map(item=><Card key={item.id||pathOf(item)} item={item}/>)}</div>{!summary.recentAdded.length&&<p className="Ui_muted">暂无最近加入的媒体</p>}</section><section className="Home_recent"><div className="Home_sectionHeader"><h2>最近使用</h2><Link to="/recent">全部 →</Link></div>{summary.recentItems.slice(0,5).map(item=><Card key={item.id||pathOf(item)} item={item} kind="recent"/>)}{!summary.recentItems.length&&<p className="Ui_muted">暂无记录</p>}</section></div></>}
+    </div></main>
 }
-
-export default HomeGuide

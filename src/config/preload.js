@@ -154,3 +154,25 @@ contextBridge.exposeInMainWorld('electronFeatures', {
 });
 
 // 在windows下挂载
+
+// Fixed-purpose UI bridge. Keep the existing electronFeatures namespace intact.
+// Subscription names and commands are not provided by renderer input.
+const subscribeDesktopUI = (channel, callback) => {
+    if (typeof callback !== 'function') throw new TypeError('事件回调必须是函数');
+    const listener = (_, value) => callback(value);
+    ipcRenderer.on(channel, listener);
+    return () => ipcRenderer.removeListener(channel, listener);
+};
+contextBridge.exposeInMainWorld('desktopUI', {
+    getPreferences: () => ipcRenderer.invoke('ui-get-preferences'),
+    patchPreferences: patch => ipcRenderer.invoke('ui-patch-preferences', patch),
+    onPreferences: callback => subscribeDesktopUI('ui-preferences-changed', callback),
+    getWindowState: () => ipcRenderer.invoke('ui-window-state'),
+    windowAction: action => ipcRenderer.invoke('ui-window-action', action),
+    onWindowState: callback => subscribeDesktopUI('ui-window-state', callback),
+    saveExport: payload => ipcRenderer.invoke('ui-save-export', payload),
+    createCapture: raster => ipcRenderer.invoke('ui-create-capture', raster),
+    saveCaptureEdit: payload => ipcRenderer.invoke('ui-save-capture-edit', payload),
+    getVideoMarks: source => ipcRenderer.invoke('ui-get-video-marks', source),
+    saveVideoMarks: (source, marks) => ipcRenderer.invoke('ui-save-video-marks', source, marks),
+});
