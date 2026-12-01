@@ -1,113 +1,183 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import BrokenImageOutlinedIcon from '@mui/icons-material/BrokenImageOutlined'
-import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
-import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
-import SlideshowOutlinedIcon from '@mui/icons-material/SlideshowOutlined'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useUI } from '../../../ui/UIContext'
+import { FramePicker, Button, Favorite, KeyButton, Art } from '../../../ui/atelier/Controls'
+import { mediaTitle, mediaKey, mediaPath } from '../../../ui/atelier/media'
 import { toFileUrl } from '../../../utils/mediaUrl'
-import './PhotoPreview.scss'
 
-const getPath = (image) => image?.path || image?.sourcePath || image?.src || image?.url || ''
-
-const getTitle = (image) => {
-    if (image?.title) return image.title
-    const cleanPath = getPath(image).split(/[?#]/)[0]
-    return decodeURIComponent(cleanPath.split(/[\\/]/).pop() || '未命名图片')
-}
-
-const getExtension = (filePath) => {
-    const fileName = filePath.split(/[\\/]/).pop() || ''
-    const extension = fileName.includes('.') ? fileName.split('.').pop() : ''
-    return extension ? extension.toLocaleUpperCase() : '图片'
-}
-
-const formatBytes = (bytes) => {
-    const size = Number(bytes)
-    if (!Number.isFinite(size) || size <= 0) return ''
-    if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`
-    return `${(size / (1024 * 1024)).toFixed(size < 10 * 1024 * 1024 ? 1 : 0)} MB`
-}
-
-const PhotoPreview = ({ image, onEdit, onPlaySlideshow }) => {
-    const [loadState, setLoadState] = useState('loading')
-    const filePath = getPath(image)
-    const source = toFileUrl(image?.url || image?.src || image?.path || image?.sourcePath || '')
-    const title = getTitle(image)
-
-    useEffect(() => {
-        setLoadState(source ? 'loading' : 'error')
-    }, [source])
-
-    const details = useMemo(() => {
-        if (!image) return []
-        const dimensions = Number(image.width) > 0 && Number(image.height) > 0
-            ? `${Math.round(image.width)} × ${Math.round(image.height)}`
-            : ''
-        return [getExtension(filePath), dimensions, formatBytes(image.size)].filter(Boolean)
-    }, [filePath, image])
-
-    if (!image) {
-        return (
-            <section className="PhotoPreview_empty" aria-label="图片预览">
-                <div className="PhotoPreview_emptyMark"><ImageOutlinedIcon /></div>
-                <span>PREVIEW</span>
-                <h2>选择一张图片开始浏览</h2>
-            </section>
-        )
+export default function PhotoPreview({ image, list, onSelect, onExit, onEdit, onSlides, onFavorite }) {
+  const { notify } = useUI(),
+    [mode, setMode] = useState('contain'),
+    [quiet, setQuiet] = useState(false),
+    [info, setInfo] = useState(false),
+    [size, setSize] = useState(null)
+  const mat = useRef(null),
+    shelf = useRef(null),
+    touch = useRef(null),
+    index = list.findIndex((i) => mediaKey(i) === mediaKey(image)),
+    id = mediaKey(image)
+  const w = image.width || (size?.id === id ? size.w : 0),
+    h = image.height || (size?.id === id ? size.h : 0)
+  const step = (dir) => {
+    if (list.length > 1) onSelect(list[(Math.max(0, index) + dir + list.length) % list.length])
+  }
+  useLayoutEffect(() => {
+    const bar = shelf.current, shell = bar?.closest('#shell')
+    if (!shell) return
+    const measure = () => shell.style.setProperty('--proof-shelf-height', `${bar.offsetHeight}px`)
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(bar)
+    return () => {observer?.disconnect(); shell.style.removeProperty('--proof-shelf-height')}
+  }, [])
+  useEffect(() => {
+    document.body.classList.toggle('proof-quiet', quiet)
+    return () => document.body.classList.remove('proof-quiet')
+  }, [quiet])
+  useEffect(() => {
+    const key = (e) => {
+      if (
+        document.querySelector('dialog[open]') ||
+        e.target.closest?.('input,textarea,select,[contenteditable=true]')
+      )
+        return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        if (quiet) setQuiet(false)
+        else onExit()
+      } else if (
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+        !(mode === 'pixel' && e.target === mat.current)
+      ) {
+        e.preventDefault()
+        step(e.key === 'ArrowLeft' ? -1 : 1)
+      }
     }
-
-    return (
-        <section className="PhotoPreview_container" aria-label={`${title} 图片预览`}>
-            <header className="PhotoPreview_header">
-                <div className="PhotoPreview_heading">
-                    <span>图片预览</span>
-                    <h2 title={title}>{title}</h2>
-                    {details.length > 0 && <p>{details.join('  ·  ')}</p>}
-                </div>
-                <div className="PhotoPreview_actions">
-                    <button className="PhotoPreview_secondaryAction" type="button" onClick={onPlaySlideshow}>
-                        <SlideshowOutlinedIcon />
-                        幻灯片
-                    </button>
-                    <button className="PhotoPreview_primaryAction" type="button" onClick={onEdit}>
-                        <EditOutlinedIcon />
-                        编辑图片
-                    </button>
-                </div>
-            </header>
-
-            <div className={`PhotoPreview_stage is-${loadState}`}>
-                <img className="PhotoPreview_ambient" src={source} alt="" aria-hidden="true" />
-                <div className="PhotoPreview_backdrop" aria-hidden="true" />
-                {loadState === 'loading' && (
-                    <div className="PhotoPreview_loading" role="status">
-                        <span />
-                        正在载入原图…
-                    </div>
-                )}
-                {loadState === 'error' && (
-                    <div className="PhotoPreview_error" role="alert">
-                        <BrokenImageOutlinedIcon />
-                        <strong>无法显示这张图片</strong>
-                        <span>文件可能已移动，或当前格式不受支持。</span>
-                    </div>
-                )}
-                <img
-                    className="PhotoPreview_image"
-                    src={source}
-                    alt={title}
-                    onLoad={() => setLoadState('ready')}
-                    onError={() => setLoadState('error')}
-                />
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  })
+  useEffect(() => {
+    if (mode === 'pixel' && mat.current) {
+      const e = mat.current
+      e.scrollLeft = (e.scrollWidth - e.clientWidth) / 2
+      e.scrollTop = (e.scrollHeight - e.clientHeight) / 2
+    }
+  }, [mode, id, w, h])
+  const start = Math.max(0, Math.min(index - 3, list.length - 7))
+  return (
+    <section
+      className="light-table proof-viewer"
+      data-quiet={quiet}
+      data-orientation={h > w ? 'portrait' : 'landscape'}
+      style={
+        w && h
+          ? { '--photo-aspect': `${w} / ${h}`, '--original-w': `${w}px`, '--original-h': `${h}px` }
+          : undefined
+      }
+    >
+      <header className="photo-command">
+        <div className="photo-title">
+          <Button kind="btn room-tool" icon="back" onClick={onExit}>
+            图片馆
+          </Button>
+          <h1 title={mediaTitle(image)}>{mediaTitle(image)}</h1>
+          <small className="proof-position">
+            {index + 1} / {list.length}
+          </small>
+        </div>
+        <div className="actions">
+          <Favorite item={image} type="photo" onChange={onFavorite} />
+          <Button kind="btn room-tool" icon="slide" onClick={onSlides}>
+            幻灯放映
+          </Button>
+          <Button kind="btn primary room-tool" icon="edit" onClick={onEdit}>
+            编辑图片
+          </Button>
+        </div>
+      </header>
+      <div className="light-body">
+        <div
+          className={'photo-view' + (mode === 'pixel' ? ' zoomed' : mode === 'cover' ? ' fill-frame' : '')}
+        >
+          <div
+            className="photo-mat"
+            ref={mat}
+            tabIndex={0}
+            onPointerDown={(e) => {
+              if (mode !== 'pixel' && e.pointerType === 'touch')
+                touch.current = { x: e.clientX, y: e.clientY }
+            }}
+            onPointerUp={(e) => {
+              const t = touch.current
+              touch.current = null
+              if (
+                t &&
+                Math.abs(e.clientX - t.x) > 44 &&
+                Math.abs(e.clientY - t.y) < Math.abs(e.clientX - t.x) * 0.65
+              )
+                step(e.clientX < t.x ? 1 : -1)
+            }}
+            onPointerCancel={() => (touch.current = null)}
+          >
+            <div className="photo-space">
+              <img
+                className="view-image"
+                src={toFileUrl(mediaPath(image))}
+                alt={mediaTitle(image)}
+                onLoad={(e) => setSize({ id, w: e.target.naturalWidth, h: e.target.naturalHeight })}
+                onError={() => notify('此图片暂时无法读取')}
+              />
             </div>
-
-            <footer className="PhotoPreview_footer">
-                <div>
-                    <span>本地文件</span>
-                    <strong title={filePath}>{filePath}</strong>
-                </div>
-            </footer>
-        </section>
-    )
+          </div>
+          <Button
+            kind="btn proof-tools-switch"
+            icon={quiet ? 'panel' : 'focus'}
+            aria-expanded={!quiet}
+            onClick={() => setQuiet(!quiet)}
+          >
+            {quiet ? '显示工具' : '收起工具'}
+          </Button>
+          <KeyButton
+            kind="icon-btn photo-prev"
+            label="上一张图片"
+            icon="left"
+            disabled={list.length < 2}
+            onClick={() => step(-1)}
+          />
+          <KeyButton
+            kind="icon-btn photo-next"
+            label="下一张图片"
+            icon="right"
+            disabled={list.length < 2}
+            onClick={() => step(1)}
+          />
+          {info && !quiet && (
+            <div className="info-line" role="status">
+              {(image.name || mediaPath(image)).split('.').pop()?.toUpperCase()}　{w} × {h} px　
+              {image.size ? `${(image.size / 1048576).toFixed(1)} MB` : ''}
+            </div>
+          )}
+        </div>
+        <div className="photo-shelf" ref={shelf}>
+          <div className="filmstrip" role="group" aria-label="相邻图片序列">
+            {list.slice(start, start + 7).map((x) => (
+              <button
+                key={mediaKey(x)}
+                aria-pressed={mediaKey(x) === id}
+                aria-label={`检视 ${mediaTitle(x)}`}
+                onClick={() => onSelect(x)}
+              >
+                <Art item={x} type="photo" />
+                <span className="strip-title">{mediaTitle(x)}</span>
+              </button>
+            ))}
+          </div>
+          <div className="photo-meta">
+            <span className="proof-neighbors">相邻图片</span>
+            <FramePicker photo mode={mode} onChange={setMode} />
+            <KeyButton icon="info" label="画面尺寸信息" aria-pressed={info} onClick={() => setInfo(!info)} />
+          </div>
+        </div>
+      </div>
+    </section>
+  )
 }
-
-export default PhotoPreview

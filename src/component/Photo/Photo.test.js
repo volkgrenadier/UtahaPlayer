@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { NotificationProvider } from '../../utils/NotificationProvider'
@@ -41,15 +41,15 @@ const image = {
 }
 
 const renderPhoto = () => {
-    const router = createMemoryRouter([{
-        path: '/',
+    const router = createMemoryRouter(['/photo','/photo/:id','/photo/edit/:id'].map(path=>({
+        path,
         element: (
             <NotificationProvider>
                 <Photo />
             </NotificationProvider>
         ),
-    }], {
-        initialEntries: ['/'],
+    })), {
+        initialEntries: ['/photo'],
         future: { v7_relativeSplatPath: true },
     })
 
@@ -78,12 +78,13 @@ describe('Photo preview and edit workflow', () => {
     test('opens a read-only preview before mounting the editor', async () => {
         renderPhoto()
 
-        expect(screen.getByRole('heading', { name: '选择一张图片开始浏览' })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: '图片画册' })).toBeInTheDocument()
         const previewButton = await screen.findByRole('button', { name: '预览 Portrait' })
 
         fireEvent.click(previewButton)
 
         expect(await screen.findByRole('heading', { name: 'Portrait' })).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button',{name:'画面尺寸信息'}))
         expect(screen.getByText(/JPG.*1200 × 1800.*2\.0 MB/)).toBeInTheDocument()
         expect(screen.queryByTestId('photo-editor')).not.toBeInTheDocument()
         expect(window.electronFeatures.recordMediaActivity).toHaveBeenCalledWith({
@@ -108,6 +109,6 @@ describe('Photo preview and edit workflow', () => {
 
         expect(await screen.findByRole('heading', { name: 'Portrait edited' })).toBeInTheDocument()
         expect(screen.queryByTestId('photo-editor')).not.toBeInTheDocument()
-        await waitFor(() => expect(window.electronFeatures.updateSlideShowConfig).toHaveBeenCalled())
+        expect(window.electronFeatures.updateSlideShowConfig).not.toHaveBeenCalled()
     })
 })

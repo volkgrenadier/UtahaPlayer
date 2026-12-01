@@ -130,7 +130,9 @@ test('keyboard focus prevents automatic collapse until it leaves the player', ()
     fireEvent.pointerLeave(region());
     advance(5000);
     expect(region()).toHaveClass('is-expanded');
-    act(() => toggle.blur());
+    const focusedControl = screen.getByRole('button', { name: '在音乐页查看当前歌曲' });
+    expect(focusedControl).toHaveFocus();
+    act(() => focusedControl.blur());
     advance(3000);
     expect(region()).not.toHaveClass('is-expanded');
 });

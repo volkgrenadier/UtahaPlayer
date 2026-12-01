@@ -1,0 +1,423 @@
+/* ==========================================================================
+   UTAHA PLAYER · IMMERSIVE FOCUS (/music/focus)
+   ========================================================================== */
+
+.focus-page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.listening-focus {
+  grid-template-rows: minmax(0, 1fr);
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 26% 35%, rgba(207, 51, 77, 0.12), transparent 52%),
+    linear-gradient(135deg, #161321 0%, #0f0d16 54%, #09080e 100%);
+}
+
+:root[data-theme="light"] .listening-focus {
+  background:
+    radial-gradient(circle at 24% 32%, rgba(158, 31, 55, 0.08), transparent 52%),
+    linear-gradient(135deg, #f7f7fa 0%, #ececf4 100%);
+}
+
+.focus-switchbar,
+.focus-switches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.focus-switchbar {
+  justify-content: space-between;
+}
+
+.listening-focus .focus-switchbar {
+  position: absolute;
+  inset: max(18px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) auto max(24px, env(safe-area-inset-left));
+  z-index: 6;
+  pointer-events: none;
+}
+
+.listening-focus .focus-switchbar > * {
+  pointer-events: auto;
+}
+
+.listening-focus :is(.focus-exit, .focus-switchbar .seg) {
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.focus-face {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  container: focus-frame / size;
+}
+
+.focus-spread {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, min(62cqw, 112cqh)) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.focus-deck.turntable {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: auto;
+  justify-items: center;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.focus-mechanics {
+  --guard: clamp(16px, 2.4cqmin, 30px);
+  --diameter: min(calc((100cqw - 2 * var(--guard)) / 1.14), calc(100cqh - 2 * var(--guard)));
+}
+
+.focus-sleeve {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(16px, 2.6cqh, 26px);
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(64px, 8cqh, 92px) clamp(24px, 4cqw, 64px) clamp(24px, 4.5cqh, 54px) clamp(12px, 2cqw, 28px);
+  container: sleeve / size;
+}
+
+.focus-inlay {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  width: min(100%, 540px);
+  flex: 0 1 calc(min(100cqw, 540px) + clamp(92px, 20cqw, 140px));
+  align-self: center;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: clamp(14px, 2.6cqw, 22px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+}
+
+.focus-art {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.focus-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.focus-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 4px 2px;
+}
+
+.focus-track-titles {
+  min-width: 0;
+}
+
+.focus-track h1 {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: clamp(1.85rem, 6.8cqw, 3.25rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.focus-track p {
+  font-size: var(--text-body);
+  color: var(--muted);
+  margin-top: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.focus-controls {
+  width: min(100%, 540px);
+  align-self: center;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* ==========================================================================
+   LITERARY MANUSCRIPT LYRICS FOLIO
+   ========================================================================== */
+
+.focus-script {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  container: manuscript / inline-size;
+  padding-top: clamp(68px, 8.5cqh, 96px);
+  border-right: 1px solid var(--soft-line);
+}
+
+.music-stage .focus-script,
+.split-lyric-pane .focus-script {
+  height: 100%;
+  padding-top: clamp(16px, 3cqh, 28px);
+  border-right: 0;
+}
+
+.script-heading,
+.focus-lyric-tools {
+  margin-inline: clamp(20px, 6cqw, 72px);
+}
+
+.script-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.script-heading h2 {
+  font-family: var(--font-serif);
+  font-size: var(--text-heading);
+  font-weight: 600;
+}
+
+.script-heading > span {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.focus-lines {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  padding: 8px clamp(20px, 6cqw, 72px);
+}
+
+.focus-stanzas {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100%;
+}
+
+.focus-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: baseline;
+  gap: clamp(14px, 3.6cqw, 36px);
+  width: 100%;
+  padding: clamp(13px, 2.2cqw, 20px) 12px;
+  border-bottom: 1px solid var(--soft-line);
+  color: var(--muted);
+  text-align: left;
+  transition: color 200ms var(--ease), background-color var(--fast) var(--ease);
+}
+
+.focus-line:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+
+.focus-line time {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.focus-line span {
+  font-family: var(--font-serif);
+  font-size: var(--text-heading);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.focus-line.active {
+  color: var(--ink);
+  background: linear-gradient(90deg, var(--tint), transparent 80%);
+}
+
+.focus-line.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 3px;
+  background: var(--accent);
+  box-shadow: 1.5px 0 0 var(--ribbon-edge);
+}
+
+.focus-line.active span {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.focus-line.active time {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.focus-lyric-tools {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0 14px;
+}
+
+.lyric-sheet.empty-script {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  height: 100%;
+  color: var(--muted);
+}
+
+/* Custom Studio Focus */
+.custom-focus {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.custom-focus .focus-switchbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 8px 20px;
+}
+
+.custom-name {
+  font-family: var(--font-serif);
+  font-size: var(--text-body);
+  font-weight: 600;
+  margin-right: auto;
+  margin-left: 8px;
+}
+
+.applied-layout {
+  container: custom-canvas / size;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+}
+
+.applied-layout.adaptive .layout-canvas {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+.applied-layout.contain .layout-canvas {
+  width: min(100cqw, calc(100cqh * var(--layout-ratio)));
+  height: auto;
+}
+
+.applied-layout .studio-label {
+  animation: vinyl-turn 20s linear infinite paused;
+}
+
+body.music-spins .applied-layout .studio-label {
+  animation-play-state: running;
+}
+
+@media (max-aspect-ratio: 1 / 1) {
+  .listening-focus {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .listening-focus .focus-switchbar {
+    position: static;
+    padding: 12px 16px 4px;
+  }
+  .focus-spread {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, min(84cqw, 44cqh)) minmax(0, 1fr);
+  }
+  .focus-sleeve {
+    padding: 8px 16px 16px;
+    gap: 12px;
+  }
+  .focus-script {
+    padding-top: 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+@container custom-canvas (max-aspect-ratio: 1 / 1) {
+  .applied-layout.adaptive .layout-canvas[data-portrait] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+    gap: 10px;
+  }
+  .applied-layout.adaptive [data-portrait] .layout-node {
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+  }
+  .applied-layout.adaptive [data-portrait="record"] {
+    grid-template-areas: "disc" "title" "artist" "progress" "controls";
+    grid-template-rows: minmax(0, 1fr) auto auto 28px 48px;
+  }
+  .applied-layout.adaptive [data-portrait="lyrics"] {
+    grid-template-areas: "art" "lyrics" "progress" "controls";
+    grid-template-rows: minmax(0, 1fr) minmax(70px, 24cqh) 28px 48px;
+  }
+  .applied-layout.adaptive [data-portrait="cover"] {
+    grid-template-areas: "art" "title" "artist" "controls";
+    grid-template-rows: minmax(0, 1fr) auto auto 48px;
+  }
+  .applied-layout.adaptive [data-portrait] .node-disc { grid-area: disc; }
+  .applied-layout.adaptive [data-portrait] .node-cover { grid-area: art; }
+  .applied-layout.adaptive [data-portrait] .node-lyrics { grid-area: lyrics; }
+  .applied-layout.adaptive [data-portrait] .node-title { grid-area: title; }
+  .applied-layout.adaptive [data-portrait] .node-artist { grid-area: artist; }
+  .applied-layout.adaptive [data-portrait] .node-progress { grid-area: progress; }
+  .applied-layout.adaptive [data-portrait] .node-controls { grid-area: controls; }
+}

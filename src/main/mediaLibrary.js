@@ -391,6 +391,7 @@ function buildHomeSummary(inputConfig, options = {}) {
             type,
             summaries.filter((record) => record.type === type).length,
         ])),
+        favoriteCount: summaries.filter(record => record.favorite).length,
         nowPlaying,
         continueItems: [
             ...(nowPlaying ? [nowPlaying] : []),

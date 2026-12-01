@@ -1,3 +1,4 @@
+import {parseLyricText, decodeLyricText} from './parseLyrics'
 const MEDIA_DEFINITIONS = {
     music: {
         accept: 'audio/*,.mp3,.wav,.ogg,.flac,.m4a',
@@ -8,8 +9,8 @@ const MEDIA_DEFINITIONS = {
         extensions: new Set(['mp4', 'webm', 'ogg', 'ogv', 'm4v', 'mkv', 'avi']),
     },
     photo: {
-        accept: 'image/jpeg,image/png,image/gif,.jpg,.jpeg,.png,.gif',
-        extensions: new Set(['jpg', 'jpeg', 'png', 'gif']),
+        accept: 'image/jpeg,image/png,image/gif,image/webp,.jpg,.jpeg,.png,.gif,.webp',
+        extensions: new Set(['jpg', 'jpeg', 'png', 'gif', 'webp']),
     },
 }
 
@@ -67,6 +68,7 @@ export const createBrowserMediaFeatures = ({
     }
     const fileByUrl = new Map()
     const urlByFileKey = new Map()
+    const lyricFiles = new Map()
     const listeners = new Map()
     const preferences = {
         music: { volume: 25, playerEffect: 'VinylPlayer', playMode: 'sequential play' },
@@ -111,7 +113,7 @@ export const createBrowserMediaFeatures = ({
             size: Number(file.size) || 0,
             modified: file.lastModified ? new Date(file.lastModified).toISOString() : importedAt,
             importedAt,
-            recentAt: importedAt,
+            recentAt: null,
             runtime: 'browser',
         }
 
@@ -136,6 +138,7 @@ export const createBrowserMediaFeatures = ({
             records[type].set(id, {
                 ...records[type].get(id),
                 ...record,
+                recentAt:record.recentAt||records[type].get(id)?.recentAt||null,
                 id,
                 type,
             })
@@ -189,14 +192,25 @@ export const createBrowserMediaFeatures = ({
         return file ? toRecord(file, type) : null
     }).filter(Boolean)
 
+    const addFiles=(type,files)=>{
+        const types=type==='all'?Object.keys(MEDIA_DEFINITIONS):[type]
+        const grouped=new Map(types.map(t=>[t,[]]))
+        for(const file of files){
+            const kind=types.find(t=>MEDIA_DEFINITIONS[t]?.extensions.has(fileExtension(file.name)))
+            if(kind)grouped.get(kind).push(toRecord(file,kind))
+        }
+        let count=0
+        for(const [t,items] of grouped)if(items.length){addRecords(t,items);count+=items.length}
+        return {status:'imported',count}
+    }
     const sortedRecords = () => Object.values(records)
         .flatMap((collection) => [...collection.values()])
         .sort((left, right) => recordTimestamp(right) - recordTimestamp(left))
 
     const getHomeSummary = ({ limitPerSection = 12 } = {}) => {
         const limit = Math.max(1, Math.min(Number(limitPerSection) || 12, 30))
-        const recentItems = sortedRecords()
-        const recentAdded = [...recentItems].sort((left, right) => (
+        const recentItems = sortedRecords().filter(r=>r.recentAt)
+        const recentAdded = sortedRecords().sort((left, right) => (
             (Date.parse(right.importedAt || 0) || 0) - (Date.parse(left.importedAt || 0) || 0)
         ))
         const continueItems = recentItems.filter((record) => (
@@ -208,6 +222,7 @@ export const createBrowserMediaFeatures = ({
                 video: records.video.size,
                 photo: records.photo.size,
             },
+            favoriteCount: sortedRecords().filter(record => record.favorite).length,
             nowPlaying: null,
             continueItems: continueItems.slice(0, limit).map(copyRecord),
             recentItems: recentItems.slice(0, limit).map(copyRecord),
@@ -256,12 +271,14 @@ export const createBrowserMediaFeatures = ({
 
     return {
         runtime: 'browser',
+        importDroppedFiles:async(type,files)=>addFiles(type,files),
+        selectMixedMedia:async(directory=false)=>addFiles('all',await pickFiles({accept:Object.values(MEDIA_DEFINITIONS).map(x=>x.accept).join(','),directory,multiple:true})),
         getHomeSummary: async (options) => getHomeSummary(options),
         searchLibrary: async ({ query = '', types = ['music', 'video', 'photo'], limit = 30 } = {}) => {
             const normalizedQuery = query.trim().toLocaleLowerCase()
             return sortedRecords()
                 .filter((record) => types.includes(record.type))
-                .filter((record) => [record.title, record.artist, record.path]
+                .filter((record) => [record.title, record.artist, record.album, record.fileName, record.path]
                     .some((value) => String(value || '').toLocaleLowerCase().includes(normalizedQuery)))
                 .slice(0, Math.max(1, Math.min(Number(limit) || 30, 100)))
                 .map(copyRecord)
@@ -298,14 +315,14 @@ export const createBrowserMediaFeatures = ({
             }
             return { status: 'updated' }
         },
-        getRecentActivity: async ({ limit = 60 } = {}) => sortedRecords().slice(0, limit).map(copyRecord),
+        getRecentActivity: async ({ limit = 60 } = {}) => sortedRecords().filter(r=>r.recentAt).slice(0, limit).map(copyRecord),
         getFavorites: async ({ limit = 60 } = {}) => sortedRecords()
             .filter((record) => record.favorite)
             .slice(0, limit)
             .map(copyRecord),
         recordMediaActivity: async (payload) => {
             const record = findRecord(payload || {})
-            if (record) record.recentAt = now()
+            if (record) { record.recentAt = now(); emit('activity-updated', {type:record.type}) }
         },
         updatePlaybackProgress: async (payload = {}) => {
             const record = findRecord(payload)
@@ -318,10 +335,11 @@ export const createBrowserMediaFeatures = ({
                 completed: durationMs > 0 && (positionMs / durationMs >= 0.9 || durationMs - positionMs < 30_000),
             }
             record.recentAt = now()
+            emit('activity-updated', {type:record.type})
         },
         setFavorite: async (payload = {}) => {
             const record = findRecord(payload)
-            if (record) record.favorite = Boolean(payload.favorite)
+            if (record) { record.favorite = Boolean(payload.favorite); notifyLibraryUpdated(record.type) }
             return record ? copyRecord(record) : null
         },
         getUserConfig: async (section) => section === 'music'
@@ -339,9 +357,27 @@ export const createBrowserMediaFeatures = ({
         },
         getBaseName: (value = '') => fileByUrl.get(value)?.name || String(value).split(/[\\/]/).pop() || '',
         checkFileExists: async (value) => fileByUrl.has(value) || String(value).startsWith('blob:'),
-        loadLyrics: async () => ({ lyricPath: '', lyricData: [] }),
-        selectLyricsFile: async () => ({ lyricPath: '', lyricData: [] }),
-        saveLyricsAssociation: async () => ({ success: false }),
+loadLyrics: async path => {
+            const track=findRecord({type:'music',path})
+            return lyricFiles.get(track?.lyricPath)||{lyricPath:'',lyricData:[]}
+        },
+        selectLyricsFile: async () => {
+            const [file]=await pickFiles({type:'lyrics',accept:'.lrc,.txt,text/plain',multiple:false})
+            if(!file)return null
+            const key='lyrics:'+file.name+':'+file.size+':'+file.lastModified
+            const plain = fileExtension(file.name) === 'txt'
+            const content = file.arrayBuffer ? decodeLyricText(await file.arrayBuffer()) : await file.text()
+            const data = {lyricPath:key,...parseLyricText(content, plain)}
+            if (!data.lyricData.length && !data.plainLines.length) throw new Error(plain ? '歌词文件中没有可显示的内容' : '歌词文件中没有可识别的时间标签')
+            lyricFiles.set(key,data)
+            return data
+        },
+        saveLyricsAssociation: async (id,key) => {
+            const track=records.music.get(id)
+            if(!track||!lyricFiles.has(key))return {success:false}
+            track.lyricPath=key
+            return {success:true}
+        },
         openSlideShow: async () => ({ status: 'browser-preview' }),
         closeSlideShow: async () => ({ status: 'closed' }),
         deleteImageFile: async () => ({

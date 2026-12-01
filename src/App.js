@@ -1,25 +1,95 @@
-import { useEffect, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { NotificationProvider } from './utils/NotificationProvider'
 import Header from './component/Header/Header'
 import LeftNav from './component/LeftNav/LeftNav'
 import Routes from './component/Routes/Routes'
 import MiniPlayer from './component/Player/MiniPlayer'
-import { shouldShowGlobalMiniPlayer } from './component/Player/playerVisibility'
 import { MusicPlayerProvider, useMusicPlayer } from './context/MusicPlayerContext'
 import { UIProvider, useUI, GlobalMusicCommands } from './ui/UIContext'
-import './app.scss'
+import { LibraryProvider } from './ui/atelier/Library'
+import ShellDialogs from './ui/atelier/Dialogs'
 import './ui/ui.scss'
-export const PlayerAwareLayout = () => {
-    const location=useLocation(),{currentMusic,isPlaying}=useMusicPlayer(),{focus}=useUI()
-    const [hasPlaybackStarted,setHasPlaybackStarted]=useState(false)
-    useEffect(()=>{if(isPlaying)setHasPlaybackStarted(true)},[isPlaying])
-    const studio=location.pathname==='/music/style'
-    const showMiniPlayer=shouldShowGlobalMiniPlayer({pathname:location.pathname,currentMusic,isPlaying,hasPlaybackStarted})&&!studio
-    return <div className={`app_container${focus?' is-focus':''}${studio?' is-studio':''}`} data-testid="app-shell"><Header /><div className="main_container"><LeftNav /><div className="right_container"><Routes /></div></div>{showMiniPlayer&&<MiniPlayer />}</div>
+import './ui/atelier/theme.css'
+import './ui/atelier/workspaces.css'
+import './ui/atelier/media.css'
+import './ui/atelier/focus.css'
+import './ui/atelier/integration.css'
+
+export function PlayerAwareLayout() {
+  const { pathname } = useLocation(),
+    { currentMusic, isPlaying } = useMusicPlayer(),
+    { windowState, dialog } = useUI()
+  const [started, setStarted] = useState(false),
+    workspace = useRef(null)
+  const focus = pathname === '/music/focus' || pathname === '/slideshow',
+    gallery = pathname === '/photo'
+  const media = ['/music', '/video'].includes(pathname) || /^\/photo\/(?!edit\/)/.test(pathname)
+  useEffect(() => {
+    if (isPlaying) setStarted(true)
+  }, [isPlaying])
+  useLayoutEffect(() => {
+    document.body.classList.toggle('immersive', focus)
+    if (workspace.current) workspace.current.scrollTop = 0
+    return () => document.body.classList.remove('immersive')
+  }, [pathname, focus])
+  const mini =
+    currentMusic &&
+    (started || isPlaying) &&
+    !['/', '/video', '/music', '/music/focus', '/music/style', '/slideshow'].includes(pathname)
+  return (
+    <div
+      id="shell"
+      data-testid="app-shell"
+      data-maximized={windowState.maximized}
+      data-pinned={windowState.pinned}
+    >
+      <a
+        className="skip-link"
+        href="#workspace"
+        onClick={(e) => {
+          e.preventDefault()
+          workspace.current.focus()
+        }}
+      >
+        跳到工作区
+      </a>
+      <Header />
+      <LeftNav playing={isPlaying} />
+      <main id="workspace" ref={workspace} tabIndex={-1}>
+        <div
+          id="page"
+          className={
+            'page' +
+            (media ? ' media-page' : '') +
+            (gallery ? ' gallery-page' : '') +
+            (pathname === '/' ? ' home-page' : '')
+          }
+        >
+          <Routes />
+        </div>
+      </main>
+      {mini && (
+        <div id="mini">
+          <MiniPlayer />
+        </div>
+      )}
+      {dialog && <ShellDialogs key={dialog.kind} />}
+    </div>
+  )
 }
-function App(){
-    const {pathname}=useLocation()
-    return <NotificationProvider><UIProvider>{pathname==='/slideshow'?<div className="slideshow_layout"><Routes /></div>:<MusicPlayerProvider><GlobalMusicCommands /><PlayerAwareLayout /></MusicPlayerProvider>}</UIProvider></NotificationProvider>
+function App() {
+  return (
+    <NotificationProvider>
+      <UIProvider>
+        <MusicPlayerProvider>
+          <LibraryProvider>
+            <GlobalMusicCommands />
+            <PlayerAwareLayout />
+          </LibraryProvider>
+        </MusicPlayerProvider>
+      </UIProvider>
+    </NotificationProvider>
+  )
 }
 export default App

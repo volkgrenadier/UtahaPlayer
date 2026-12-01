@@ -155,7 +155,7 @@ class KrcParser {
                 // 处理普通文本行
                 lyrics.push({
                     content: line,
-                    startTime: 0,
+                    startTime: null,
                     endTime: 0,
                     wordTags: []
                 });
@@ -176,11 +176,11 @@ class KrcParser {
     static parseLyricLine(line) {
         // 提取歌词内容（不包括时间标签）
         const contentMatch = line.match(/\]([^[]*)/);
-        const mainContent = contentMatch ? contentMatch[1] : '';
+        const mainContent = contentMatch ? contentMatch[1].replace(/<\d+,\d+(?:,\d+)?>/g, '').trim() : '';
         
         // 提取行开始时间
         const timeMatch = line.match(/\[(\d+),\d+(?:,\d+)?\]/);
-        const startTime = timeMatch ? parseInt(timeMatch[1], 10) : 0;
+        const startTime = timeMatch ? parseInt(timeMatch[1], 10) : null;
         
         // 提取行结束时间（使用最后一个词的结束时间）
         const wordTagRegex = /\[(\d+),(\d+)(?:,(\d+))?\]/g;
@@ -247,7 +247,7 @@ class KrcParser {
         
         // 过滤掉没有有效时间标签的行
         for (const line of lyrics) {
-            if (line.startTime > 0) {
+            if (Number.isFinite(line.startTime) && line.content) {
                 // 将时间从毫秒转换为秒
                 const timeInSeconds = line.startTime / 1000;
                 const minutes = Math.floor(timeInSeconds / 60);

@@ -3,10 +3,16 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { MemoryRouter } from 'react-router-dom'
 import HomeGuide from './HomeGuide'
+import {LibraryProvider} from '../../ui/atelier/Library'
+import {UIProvider,useUI} from '../../ui/UIContext'
+import Dialogs from '../../ui/atelier/Dialogs'
+jest.mock('../../context/MusicPlayerContext',()=>({useMusicPlayer:()=>({currentMusic:null,currentTime:0,totalTime:0})}))
+function View(){const {dialog}=useUI();return <><HomeGuide/>{dialog&&<Dialogs/>}</>}
+
 
 const renderHome = () => render(
     <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <HomeGuide />
+        <UIProvider><LibraryProvider><View/></LibraryProvider></UIProvider>
     </MemoryRouter>
 )
 
@@ -20,6 +26,8 @@ const emptySummary = {
 
 describe('HomeGuide', () => {
     beforeEach(() => {
+        HTMLDialogElement.prototype.showModal=function(){this.open=true}
+        HTMLDialogElement.prototype.close=function(){this.open=false}
         window.electronFeatures = {
             onMessage: jest.fn(() => jest.fn()),
             importMusicFolder: jest.fn().mockResolvedValue({ status: 'imported', count: 0 }),
@@ -38,11 +46,12 @@ describe('HomeGuide', () => {
         renderHome()
 
         expect(await screen.findByRole('heading', { name: '从你的本地媒体开始' })).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: /添加本地媒体/ })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: /导入本地媒体/ })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /添加音乐/ })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /添加视频/ })).toBeInTheDocument()
         expect(screen.getByRole('button', { name: /添加图片/ })).toBeInTheDocument()
 
+        fireEvent.click(screen.getByRole('button', { name: '添加音乐' }))
         fireEvent.click(screen.getByRole('button', { name: '添加音乐文件夹' }))
         await waitFor(() => expect(window.electronFeatures.importMusicFolder).toHaveBeenCalledTimes(1))
     })
@@ -65,8 +74,9 @@ describe('HomeGuide', () => {
 
         expect(await screen.findByText('Current Track')).toBeInTheDocument()
         expect(screen.getByText('Resume Film')).toBeInTheDocument()
-        expect(screen.getByText('Recent Photo')).toBeInTheDocument()
         expect(screen.getByText('New Album')).toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button',{name:'最近常阅'}))
+        expect(screen.getByText('Recent Photo')).toBeInTheDocument()
         expect(window.electronFeatures.getHomeSummary).toHaveBeenCalledWith({ limitPerSection: 12 })
     })
 
@@ -84,7 +94,7 @@ describe('HomeGuide', () => {
 
         const view = renderHome()
 
-        expect(screen.getByLabelText('正在读取媒体库')).toBeInTheDocument()
+        expect(screen.getByText('正在读取媒体库')).toBeInTheDocument()
         view.unmount()
     })
 })

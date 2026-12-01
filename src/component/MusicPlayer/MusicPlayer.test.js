@@ -22,13 +22,10 @@ jest.mock('../../utils/NotificationProvider', () => ({
     }),
 }))
 
-jest.mock('../../utils/toolsFunction', () => ({ clickCopy: jest.fn() }))
-jest.mock('./ScrollTitle', () => ({ title }) => <span>{title}</span>)
 jest.mock('./VinylPlayer', () => () => <div data-testid="vinyl-player" />)
-jest.mock('./ImmersiveLyricsView', () => () => <div data-testid="lyrics-player" />)
 
-const renderPlayer = () => render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+const renderPlayer = (path = '/music') => render(
+    <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <MusicPlayer />
     </MemoryRouter>
 )
@@ -45,7 +42,7 @@ describe('MusicPlayer controls', () => {
             totalTime: 0,
             progress: 0,
             volumeLevel: 50,
-            lyrics: [],
+            lyrics: [{time:0,text:'书签'}],
             togglePlay: jest.fn(),
             selectMusic: jest.fn(),
             playPrevious: jest.fn(),
@@ -67,18 +64,51 @@ describe('MusicPlayer controls', () => {
         delete window.electronFeatures
     })
 
-    test('uses a single unobstructed button to toggle player visuals', async () => {
+    test('switches all three room layouts and persists the selection', async () => {
         renderPlayer()
 
         expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
         expect(screen.getByTestId('vinyl-player')).toBeInTheDocument()
 
-        fireEvent.click(screen.getByRole('button', { name: '切换为沉浸式歌词' }))
+        fireEvent.click(screen.getByRole('button', { name: '并置夜读' }))
+        expect(screen.getByTestId('vinyl-player')).toBeVisible()
+        expect(screen.getByRole('region', { name: '歌词手稿' })).toBeVisible()
+        expect(window.electronFeatures.setMusicPlayerEffect).toHaveBeenCalledWith('Split')
+        fireEvent.click(screen.getByRole('button', { name: '手稿' }))
 
         expect(window.electronFeatures.setMusicPlayerEffect).toHaveBeenCalledWith('ImmersiveLyrics')
-        expect(screen.getByTestId('lyrics-player')).toBeInTheDocument()
-        expect(screen.getByRole('button', { name: '切换为唱片播放' })).toBeInTheDocument()
+        expect(screen.getByRole('region', { name: '歌词手稿' })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: '唱盘' })).toBeInTheDocument()
         await waitFor(() => expect(window.electronFeatures.getUserConfig).toHaveBeenCalledWith('music'))
+    })
+
+test('selects the manuscript even without lyrics, and lets the listener import them in place', async () => {
+        mockPlayerState.currentMusic = { id: 'song', path: 'song.mp3', title: '水平線は僕の古傷 / 長い曲名', artist: 'miiの楽譜棚' }
+        mockPlayerState.lyrics = []
+        renderPlayer('/music/focus')
+        const heading = screen.getByRole('heading', {name: mockPlayerState.currentMusic.title})
+        fireEvent.click(screen.getByRole('button', {name: '歌词手稿'}))
+        expect(screen.getByRole('button', {name: '歌词手稿'})).toHaveAttribute('aria-pressed', 'true')
+        expect(screen.queryByTestId('vinyl-player')).not.toBeInTheDocument()
+        expect(screen.getByText('这首曲目尚未关联歌词手稿。')).toBeVisible()
+        fireEvent.click(screen.getByRole('button', {name:'导入歌词文件'}))
+        expect(mockPlayerState.selectLyricsFile).toHaveBeenCalledTimes(1)
+        fireEvent.click(screen.getByRole('button', {name:'黑胶唱盘'}))
+        expect(screen.getByTestId('vinyl-player')).toBeVisible()
+        expect(screen.getByRole('heading', {name:mockPlayerState.currentMusic.title})).toBe(heading)
+        expect(mockPlayerState.togglePlay).not.toHaveBeenCalled()
+    })
+
+    test('restores split as a manuscript on entering focus and reads untimed text without making seek cues', async () => {
+        mockPlayerState.currentMusic = {id:'song',path:'song.mp3',title:'书签'}
+        mockPlayerState.lyrics = []
+        mockPlayerState.plainLyrics = ['一行正文', '第二行正文']
+        window.electronFeatures.getUserConfig.mockResolvedValue({playerEffect:'Split'})
+        renderPlayer('/music/focus')
+        expect(await screen.findByText('一行正文')).toBeVisible()
+        expect(screen.getByRole('button', {name:'歌词手稿'})).toHaveAttribute('aria-pressed','true')
+        expect(screen.queryByRole('button',{name:/一行正文/})).not.toBeInTheDocument()
+        expect(screen.getByText('纯文本')).toBeVisible()
     })
 
     test('releases pointer focus without affecting keyboard-only behavior', () => {

@@ -1,6 +1,7 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const ALLOWED_RENDERER_EVENTS = new Set([
+    'activity-updated',
     'library-updated',
     'music-list-updated',
     'video-list-updated',
@@ -29,6 +30,8 @@ contextBridge.exposeInMainWorld('electronFeatures', {
     // 统一媒体库（有界摘要，不返回整库 Base64）
     getHomeSummary: (options = {}) => ipcRenderer.invoke('get-home-summary', options),
     searchLibrary: (options = {}) => ipcRenderer.invoke('search-library', options),
+    selectMixedMedia: (folder=false) => ipcRenderer.invoke('import-selected-media',{type:'all',folder:Boolean(folder)}),
+    importDroppedFiles: (type,files) => ipcRenderer.invoke('import-selected-media',{type,paths:Array.from(files,file=>webUtils.getPathForFile(file)).filter(Boolean)}),
     importMusicFolder: () => ipcRenderer.invoke('import-media-folder', 'music'),
     importVideoFolder: () => ipcRenderer.invoke('import-media-folder', 'video'),
     importPhotoFolder: () => ipcRenderer.invoke('import-media-folder', 'photo'),
@@ -137,7 +140,7 @@ contextBridge.exposeInMainWorld('electronFeatures', {
     /**
      * @description 关闭图片幻灯片窗口
      */
-    openSlideShow: (imageList, photoPlayCount) => ipcRenderer.invoke('open-slide-show', { imageList, photoPlayCount }),
+    openSlideShow: (imageList, photoPlayCount, firstImage) => ipcRenderer.invoke('open-slide-show', { imageList, photoPlayCount, firstImage }),
     closeSlideShow: () => ipcRenderer.invoke('close-slide-show'),
     /**
      * @description 从本地删除图片文件
@@ -164,6 +167,7 @@ const subscribeDesktopUI = (channel, callback) => {
     return () => ipcRenderer.removeListener(channel, listener);
 };
 contextBridge.exposeInMainWorld('desktopUI', {
+    copyTrackTitle: title => ipcRenderer.invoke('ui-copy-track-title', title),
     getPreferences: () => ipcRenderer.invoke('ui-get-preferences'),
     patchPreferences: patch => ipcRenderer.invoke('ui-patch-preferences', patch),
     onPreferences: callback => subscribeDesktopUI('ui-preferences-changed', callback),

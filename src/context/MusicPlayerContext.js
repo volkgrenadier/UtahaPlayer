@@ -7,6 +7,9 @@ import React, {
 	useRef,
 	useState
 } from 'react';
+import {toFileUrl} from '../utils/mediaUrl';
+import {connectRecordMotor} from '../ui/atelier/recordMotion';
+import useTrackLyrics from './useTrackLyrics';
 import { MAXVOLUME } from '../config/reactConfig';
 
 const DEFAULT_VOLUME = 25;
@@ -18,18 +21,15 @@ const sameTrack = (left, right) => Boolean(left && right && (
 	(left.path && right.path && left.path === right.path)
 ));
 
-const toMediaUrl = (filePath) => {
-	if (!filePath || /^(?:blob:|data:|file:|https?:)/i.test(filePath)) return filePath || '';
-	const normalizedPath = filePath.replace(/\\/g, '/');
-	return `file:///${encodeURI(normalizedPath).replace(/#/g, '%23')}`;
-};
-
 const getElectronFeatures = () => (
 	typeof window !== 'undefined' ? window.electronFeatures : null
 );
 
 export const MusicPlayerProvider = ({ children }) => {
 	const audioRef = useRef(null);
+	const lastPositions = useRef(new Map());
+	const requestedPosition = useRef(null);
+	const engaged = useRef(false);
 	const loadedTrackPathRef = useRef('');
 	const autoplayNextTrackRef = useRef(false);
 	const restoredPlaybackKeyRef = useRef('');
@@ -40,14 +40,14 @@ export const MusicPlayerProvider = ({ children }) => {
 	const [musicList, setMusicList] = useState([]);
 	const [currentMusic, setCurrentMusic] = useState(null);
 	const [isPlaying, setIsPlaying] = useState(false);
+	const [musicError, setMusicError] = useState('');
 	const [currentTime, setCurrentTime] = useState(0);
 	const [totalTime, setTotalTime] = useState(0);
 	const [progress, setProgress] = useState(0);
 	const [volumeLevel, setVolumeLevel] = useState(DEFAULT_VOLUME);
 	const [isMuted, setIsMuted] = useState(false);
 	const [currentMode, setCurrentMode] = useState('sequential play');
-	const [lyrics, setLyrics] = useState([]);
-	const [hasLyrics, setHasLyrics] = useState(false);
+	const { lyrics, plainLyrics, hasLyrics, lyricsLoading, loadLyricsForTrack, selectLyricsFile } = useTrackLyrics(currentMusic);
 
 	const applyVolume = useCallback((nextVolume, { persist = false } = {}) => {
 		const numericVolume = Number(nextVolume);
@@ -77,9 +77,10 @@ export const MusicPlayerProvider = ({ children }) => {
 	const persistMusicProgress = useCallback(async (track = activeMusicRef.current) => {
 		const electronFeatures = getElectronFeatures();
 		const audio = audioRef.current;
-		if (!track || !audio) return;
+		if (!track || !audio || !engaged.current || audio.readyState===0 || isSwitchingSourceRef.current) return;
 
 		const positionMs = Math.max(0, Math.round((audio.currentTime || 0) * 1000));
+		lastPositions.current.set(track.id || track.path,positionMs);
 		const durationMs = Number.isFinite(audio.duration)
 			? Math.max(0, Math.round(audio.duration * 1000))
 			: Math.max(0, Number(track.playback?.durationMs) || Number(track.duration) * 1000 || 0);
@@ -115,6 +116,7 @@ export const MusicPlayerProvider = ({ children }) => {
 			await audio.play();
 			return true;
 		} catch (error) {
+			if(error.name === 'AbortError' || activeMusicRef.current?.path !== currentMusic.path) return false;
 			console.error('音乐播放失败:', error);
 			setIsPlaying(false);
 			return false;
@@ -129,14 +131,20 @@ export const MusicPlayerProvider = ({ children }) => {
 		play();
 	}, [isPlaying, pause, play]);
 
-	const selectMusic = useCallback((track, { autoplay = true } = {}) => {
+	const selectMusic = useCallback((track, { autoplay = true, positionMs } = {}) => {
 		if (!track) return;
 		if (sameTrack(track, currentMusic)) {
+            if(Number.isFinite(positionMs)){
+                const audio=audioRef.current;
+                if(Number.isFinite(audio?.duration))audio.currentTime=Math.min(audio.duration,Math.max(0,positionMs/1000));
+                else requestedPosition.current=positionMs;
+            }
 			if (autoplay) play();
 			return;
 		}
 
 		persistMusicProgress();
+		requestedPosition.current=Number.isFinite(positionMs)?positionMs:null;
 		autoplayNextTrackRef.current = autoplay;
 		setCurrentMusic(track);
 	}, [currentMusic, persistMusicProgress, play]);
@@ -144,6 +152,7 @@ export const MusicPlayerProvider = ({ children }) => {
 	const seekToTime = useCallback((seconds) => {
 		const audio = audioRef.current;
 		if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+		engaged.current=true;
 		const nextTime = Math.min(Math.max(Number(seconds) || 0, 0), audio.duration);
 		audio.currentTime = nextTime;
 		setCurrentTime(nextTime);
@@ -166,100 +175,25 @@ export const MusicPlayerProvider = ({ children }) => {
 		}
 	}, [applyVolume, isMuted, volumeLevel]);
 
-	const loadLyricsForTrack = useCallback(async (track = currentMusic) => {
-		const electronFeatures = getElectronFeatures();
-		if (!track?.path || !electronFeatures?.loadLyrics) {
-			setLyrics([]);
-			setHasLyrics(false);
-			return;
-		}
-
-		try {
-			const lyricData = await electronFeatures.loadLyrics(track.path);
-			if (lyricData?.lyricData?.length > 0) {
-				if (
-					track.id &&
-					lyricData.lyricPath &&
-					track.lyricPath !== lyricData.lyricPath &&
-					electronFeatures.saveLyricsAssociation
-				) {
-					await electronFeatures.saveLyricsAssociation(track.id, lyricData.lyricPath);
-				}
-				setLyrics(lyricData.lyricData);
-				setHasLyrics(true);
-			} else {
-				setLyrics([]);
-				setHasLyrics(false);
-			}
-		} catch (error) {
-			console.error('加载歌词失败:', error);
-			setLyrics([]);
-			setHasLyrics(false);
-		}
-	}, [currentMusic]);
-
-	const selectLyricsFile = useCallback(async () => {
-		const electronFeatures = getElectronFeatures();
-		if (!currentMusic || !electronFeatures?.selectLyricsFile) return null;
-
-		const lyricData = await electronFeatures.selectLyricsFile();
-		if (!lyricData?.lyricData?.length) return null;
-
-		if (currentMusic.id && lyricData.lyricPath && electronFeatures.saveLyricsAssociation) {
-			const result = await electronFeatures.saveLyricsAssociation(currentMusic.id, lyricData.lyricPath);
-			if (result && result.success === false) return null;
-		}
-
-		setLyrics(lyricData.lyricData);
-		setHasLyrics(true);
-		return lyricData;
-	}, [currentMusic]);
-
 	const setPlaybackMode = useCallback((mode) => {
 		if (!PLAY_MODES.includes(mode)) return;
 		setCurrentMode(mode);
 		getElectronFeatures()?.setMusicPlaybackMode?.(mode);
 	}, []);
 
-	const playRandom = useCallback(() => {
-		if (musicList.length === 0) return;
-		if (musicList.length === 1) {
-			seekToTime(0);
-			play();
-			return;
-		}
-
-		const currentIndex = musicList.findIndex((track) => sameTrack(track, currentMusic));
-		let randomIndex = currentIndex;
-		while (randomIndex === currentIndex) {
-			randomIndex = Math.floor(Math.random() * musicList.length);
-		}
-		selectMusic(musicList[randomIndex]);
-	}, [currentMusic, musicList, play, seekToTime, selectMusic]);
-
-	const playPrevious = useCallback(() => {
-		if (musicList.length === 0) return;
-		const currentIndex = musicList.findIndex((track) => sameTrack(track, currentMusic));
-		const previousIndex = currentIndex > 0 ? currentIndex - 1 : musicList.length - 1;
-		selectMusic(musicList[previousIndex]);
-	}, [currentMusic, musicList, selectMusic]);
-
-	const playNext = useCallback(() => {
-		if (musicList.length === 0) return;
-		if (currentMode === 'shuffle') {
-			playRandom();
-			return;
-		}
-		if (currentMode === 'single loop') {
-			seekToTime(0);
-			play();
-			return;
-		}
-
-		const currentIndex = musicList.findIndex((track) => sameTrack(track, currentMusic));
-		const nextIndex = currentIndex >= 0 ? (currentIndex + 1) % musicList.length : 0;
-		selectMusic(musicList[nextIndex]);
-	}, [currentMode, currentMusic, musicList, play, playRandom, seekToTime, selectMusic]);
+const advanceTrack = useCallback((direction, ended = false) => {
+        const count = musicList.length;
+        if (!count) return;
+        const index = musicList.findIndex(track => sameTrack(track, currentMusic));
+        let nextIndex = (index + direction + count) % count;
+        if (ended && currentMode === 'single loop') nextIndex = Math.max(0, index);
+        else if (currentMode === 'shuffle' && count > 1) {
+            nextIndex = (index + 1 + Math.floor(Math.random() * (count - 1))) % count;
+        }
+        selectMusic(musicList[nextIndex], {positionMs: 0});
+    }, [currentMode, currentMusic, musicList, selectMusic]);
+    const playPrevious = useCallback(() => advanceTrack(-1), [advanceTrack]);
+    const playNext = useCallback(() => advanceTrack(1), [advanceTrack]);
 
 	useEffect(() => {
 		if (typeof Audio === 'undefined') return undefined;
@@ -267,6 +201,7 @@ export const MusicPlayerProvider = ({ children }) => {
 		audio.preload = 'metadata';
 		audio.volume = ((DEFAULT_VOLUME / 100) * MAXVOLUME) / 100;
 		audioRef.current = audio;
+		const disconnectMotor = connectRecordMotor(audio);
 
 		const updateTiming = () => {
 			const duration = audio.duration;
@@ -276,27 +211,29 @@ export const MusicPlayerProvider = ({ children }) => {
 				setTotalTime(duration);
 				setProgress(Math.min(Math.max((nextCurrentTime / duration) * 100, 0), 100));
 			}
-			isSwitchingSourceRef.current = false;
 		};
 		const restorePlaybackPosition = () => {
 			const track = activeMusicRef.current;
 			const playbackKey = track?.id || track?.path;
-			const restoreSeconds = Number(track?.playback?.positionMs ?? track?.positionMs) / 1000;
+			const restoreSeconds = Number(requestedPosition.current ?? lastPositions.current.get(playbackKey) ?? track?.playback?.positionMs ?? track?.positionMs) / 1000;
 			if (
 				playbackKey
 				&& restoredPlaybackKeyRef.current !== playbackKey
 				&& Number.isFinite(restoreSeconds)
 				&& restoreSeconds > 0
 				&& Number.isFinite(audio.duration)
-				&& restoreSeconds < audio.duration
+				&& restoreSeconds < audio.duration - 0.15
 			) {
 				audio.currentTime = restoreSeconds;
 				restoredPlaybackKeyRef.current = playbackKey;
 			}
+			requestedPosition.current=null;
+			isSwitchingSourceRef.current=false;
 			updateTiming();
 		};
 		const handlePlay = () => {
-			isSwitchingSourceRef.current = false;
+			setMusicError('');
+			engaged.current=true;
 			setIsPlaying(true);
 			persistMusicProgress();
 			document.querySelectorAll('video').forEach((video) => {
@@ -307,9 +244,13 @@ export const MusicPlayerProvider = ({ children }) => {
 			setIsPlaying(false);
 			if (!isSwitchingSourceRef.current) persistMusicProgress();
 		};
-		const handleError = (event) => {
-			console.error('音频播放错误:', event);
+		const handleError = () => {
+			if (!audio.getAttribute?.('src') || !activeMusicRef.current) return;
+			setMusicError('音频无法读取或解码，请检查文件是否仍在原位置。');
 			setIsPlaying(false);
+		};
+		const handleSeeked = () => {
+			if (audio.paused && engaged.current && !isSwitchingSourceRef.current) persistMusicProgress();
 		};
 
 		audio.addEventListener('timeupdate', updateTiming);
@@ -318,14 +259,17 @@ export const MusicPlayerProvider = ({ children }) => {
 		audio.addEventListener('play', handlePlay);
 		audio.addEventListener('pause', handlePause);
 		audio.addEventListener('error', handleError);
+		audio.addEventListener('seeked', handleSeeked);
 
 		return () => {
+			disconnectMotor();
 			audio.removeEventListener('timeupdate', updateTiming);
 			audio.removeEventListener('loadedmetadata', restorePlaybackPosition);
 			audio.removeEventListener('durationchange', updateTiming);
 			audio.removeEventListener('play', handlePlay);
 			audio.removeEventListener('pause', handlePause);
 			audio.removeEventListener('error', handleError);
+			audio.removeEventListener('seeked', handleSeeked);
 			persistMusicProgress();
 			audio.pause();
 			audio.removeAttribute('src');
@@ -355,11 +299,11 @@ export const MusicPlayerProvider = ({ children }) => {
 
 		const handleEnded = () => {
 			persistMusicProgress();
-			playNext();
+			advanceTrack(1, true);
 		};
 		audio.addEventListener('ended', handleEnded);
 		return () => audio.removeEventListener('ended', handleEnded);
-	}, [persistMusicProgress, playNext]);
+	}, [persistMusicProgress, advanceTrack]);
 
 	useEffect(() => {
 		const audio = audioRef.current;
@@ -367,6 +311,8 @@ export const MusicPlayerProvider = ({ children }) => {
 
 		if (!currentMusic?.path) {
 			isSwitchingSourceRef.current = true;
+			setIsPlaying(false);
+			setMusicError('');
 			audio.pause();
 			audio.removeAttribute('src');
 			loadedTrackPathRef.current = '';
@@ -374,8 +320,6 @@ export const MusicPlayerProvider = ({ children }) => {
 			setCurrentTime(0);
 			setTotalTime(0);
 			setProgress(0);
-			setLyrics([]);
-			setHasLyrics(false);
 			activeMusicRef.current = null;
 			isSwitchingSourceRef.current = false;
 			return;
@@ -383,27 +327,32 @@ export const MusicPlayerProvider = ({ children }) => {
 
 		if (loadedTrackPathRef.current !== currentMusic.path) {
 			isSwitchingSourceRef.current = true;
+			setIsPlaying(false);
+			setMusicError('');
 			loadedTrackPathRef.current = currentMusic.path;
+			restoredPlaybackKeyRef.current = '';
 			activeMusicRef.current = currentMusic;
-			audio.src = toMediaUrl(currentMusic.path);
+			engaged.current=false;
+			audio.src = toFileUrl(currentMusic.path);
 			audio.load();
 			setCurrentTime(0);
 			setTotalTime(0);
 			setProgress(0);
 		}
 
-		loadLyricsForTrack(currentMusic);
 		if (autoplayNextTrackRef.current) {
 			autoplayNextTrackRef.current = false;
 			audio.play().catch((error) => {
+				if (error.name === 'AbortError' || activeMusicRef.current?.path !== currentMusic.path) return;
 				console.error('音乐播放失败:', error);
 				setIsPlaying(false);
 			});
 		}
-	}, [currentMusic, loadLyricsForTrack]);
+	}, [currentMusic]);
 
 	useEffect(() => {
 		let active = true;
+		let receivedUpdate = false;
 		const electronFeatures = getElectronFeatures();
 		if (!electronFeatures) return undefined;
 
@@ -419,10 +368,10 @@ export const MusicPlayerProvider = ({ children }) => {
 				const nextList = Array.isArray(listResult)
 					? listResult
 					: (Array.isArray(configList) ? configList : []);
-				setMusicList(nextList);
-				setCurrentMusic((previous) => (
-					nextList.find((track) => sameTrack(track, previous)) || nextList[0] || null
-				));
+				if (!receivedUpdate) {
+					setMusicList(nextList);
+					setCurrentMusic(previous => nextList.find(track => sameTrack(track, previous)) || nextList[0] || null);
+				}
 				applyVolume(configResult?.volume ?? DEFAULT_VOLUME);
 				if (PLAY_MODES.includes(configResult?.playMode)) {
 					setCurrentMode(configResult.playMode);
@@ -435,6 +384,7 @@ export const MusicPlayerProvider = ({ children }) => {
 		loadLibrary();
 		const removeListListener = electronFeatures.onMessage?.('music-list-updated', (nextList) => {
 			if (!Array.isArray(nextList)) return;
+			receivedUpdate = true;
 			setMusicList(nextList);
 			setCurrentMusic((previous) => (
 				nextList.find((track) => sameTrack(track, previous)) || nextList[0] || null
@@ -451,6 +401,7 @@ export const MusicPlayerProvider = ({ children }) => {
 		audioRef,
 		musicList,
 		currentMusic,
+		musicError,
 		isPlaying,
 		currentTime,
 		totalTime,
@@ -459,6 +410,8 @@ export const MusicPlayerProvider = ({ children }) => {
 		isMuted,
 		currentMode,
 		lyrics,
+		plainLyrics,
+		lyricsLoading,
 		hasLyrics,
 		play,
 		pause,
@@ -483,7 +436,10 @@ export const MusicPlayerProvider = ({ children }) => {
 		isPlaying,
 		loadLyricsForTrack,
 		lyrics,
+		plainLyrics,
+		lyricsLoading,
 		musicList,
+		musicError,
 		pause,
 		play,
 		playNext,

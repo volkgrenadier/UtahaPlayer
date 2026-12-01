@@ -1,23 +1,27 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { CssBaseline, ThemeProvider } from '@mui/material'
+import { ThemeProvider } from '@mui/material'
 import { createUtahaTheme } from '../theme'
 import { useMusicPlayer } from '../context/MusicPlayerContext'
 import { DEFAULTS, COMMANDS, keyFromEvent, isEditable, patchPreferences, validatePreferences } from './schema'
 
 const noop = () => {}
-const UIContext = createContext({ preferences:DEFAULTS, focus:false, setFocus:noop, notice:'', notify:noop, ready:true,
+const UIContext = createContext({ preferences:DEFAULTS, dark:true, dialog:null, setDialog:noop, focus:false, setFocus:noop, notice:'', notify:noop, ready:true,
     windowState:{maximized:false,fullscreen:false,pinned:false,focused:true},
     patch:async () => DEFAULTS, windowAction:async () => {}, register:() => noop, capture:null, setCapture:noop })
 export const useUI = () => useContext(UIContext)
 export function UIProvider({ children }) {
     const [preferences,setPreferences] = useState(() => validatePreferences({}))
-    const [ready,setReady] = useState(false), [focus,setFocus] = useState(false), [notice,setNotice] = useState('')
+    const [ready,setReady] = useState(false), [dialog,setDialog] = useState(null), [notice,setNotice] = useState('')
     const [capture,setCapture] = useState(null)
+    const captureCache=useRef([])
+    useEffect(()=>{const cache=captureCache.current;return()=>{cache.forEach(x=>URL.revokeObjectURL(x.url));cache.length=0}},[])
     const [systemDark,setSystemDark] = useState(() => Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches))
     const [windowState,setWindowState] = useState({maximized:false,fullscreen:false,pinned:false,focused:true})
     const preferencesRef = useRef(preferences), handlers = useRef(new Map()), queue = useRef(Promise.resolve()), pending = useRef(0)
     const location = useLocation(), navigate = useNavigate()
+    const focus=location.pathname==='/music/focus'
+    const setFocus=useCallback(value=>{const on=typeof value==='function'?value(focus):value;if(on!==focus)navigate(on?'/music/focus':'/music')},[focus,navigate])
     const notify = useCallback(message => setNotice(String(message || '')), [])
     useEffect(() => { if (!notice) return undefined; const id=window.setTimeout(() => setNotice(''),5000); return () => window.clearTimeout(id) },[notice])
     useEffect(() => {
@@ -51,14 +55,16 @@ export function UIProvider({ children }) {
         }).catch(error=>{notify(error.message || '保存设置失败');throw error}).finally(()=>{pending.current--})
     },[notify])
     const dark=preferences.theme==='dark'||(preferences.theme==='system'&&systemDark)
-    useEffect(()=>{
+    useLayoutEffect(()=>{
+        document.documentElement.dataset.theme=dark?'dark':'light'
+        document.documentElement.dataset.compact=String(preferences.compact)
+        document.documentElement.dataset.reduce=String(preferences.reduceMotion)
         document.documentElement.dataset.utahaTheme=dark?'dark':'light'
         document.documentElement.dataset.utahaDensity=preferences.compact?'compact':'comfortable'
         document.documentElement.dataset.utahaMotion=preferences.reduceMotion?'reduce':'normal'
         document.documentElement.dataset.utahaWindow=windowState.maximized||windowState.fullscreen?'maximized':'normal'
         document.documentElement.dataset.utahaFocused=windowState.focused?'true':'false'
     },[dark,preferences.compact,preferences.reduceMotion,windowState])
-    useEffect(()=>{if(location.pathname!=='/music')setFocus(false)},[location.pathname])
     const windowAction=useCallback(async action=>{
         try {
             if(!window.desktopUI?.windowAction)throw new Error('该操作需要桌面窗口')
@@ -67,28 +73,29 @@ export function UIProvider({ children }) {
     },[notify])
     const register=useCallback((scope,callback)=>{const id=Symbol();handlers.current.set(id,{scope,callback});return()=>handlers.current.delete(id)},[])
     useEffect(()=>{
-        const page=location.pathname.startsWith('/music/style')?'studio':location.pathname==='/video'?'video':location.pathname==='/music'?'music':'app'
+        const page=location.pathname.startsWith('/music/style')?'studio':location.pathname==='/video'?'video':location.pathname.startsWith('/music')?'music':'app'
         const onKey=e=>{
-            if(e.defaultPrevented||e.isComposing||isEditable(e.target)||document.querySelector('[data-recording="true"]')||e.target.closest?.('[role="menu"],[role="dialog"],dialog[open]'))return
-            if(e.key==='Escape'&&focus&&!document.querySelector('.MusicPlayer_playlist')){e.preventDefault();setFocus(false);return}
+            if(location.pathname==='/slideshow')return
+            if(e.defaultPrevented||e.isComposing||isEditable(e.target)||document.querySelector('[data-recording="true"],dialog[open]')||e.target.closest?.('[role="menu"],[role="dialog"],dialog[open]'))return
+            if(e.key==='Escape'&&focus){e.preventDefault();setFocus(false);return}
             const key=keyFromEvent(e)
             const command=COMMANDS.find(c=>preferences.shortcuts[c.id]===key&&key&&(
                 c.scope==='app'||c.scope===page||(c.scope==='playback'&&page!=='studio')))
-            if(!command)return
+            if(!command || (e.code==='Space' && e.target.closest?.('button,a')))return
             e.preventDefault();e.stopImmediatePropagation()
             if(e.repeat&&!['back','forward','backJ','forwardL','frameBack','frameNext','volumeUp','volumeDown'].includes(command.id))return
             if(command.id==='settings'){navigate('/settings');return}
-            if(command.id==='search'){navigate('/',{state:{focusSearch:Date.now()}});return}
-            if(command.id==='focus'){setFocus(v=>!v);return}
+            if(command.id==='search'){setDialog({kind:'search'});return}
+            if(command.id==='focus'){setFocus(!focus);return}
             const scope=page==='video'?'video':'music'
             for(const entry of handlers.current.values())if(entry.scope===scope)entry.callback(command.id)
         }
         document.addEventListener('keydown',onKey,true)
         return()=>document.removeEventListener('keydown',onKey,true)
-    },[location.pathname,navigate,preferences.shortcuts,focus])
+    },[location.pathname,navigate,preferences.shortcuts,focus,setFocus])
     const theme=useMemo(()=>createUtahaTheme(dark),[dark])
-    const value=useMemo(()=>({preferences,focus,setFocus,notice,notify,patch,ready,windowState,windowAction,register,capture,setCapture}),[preferences,focus,notice,notify,patch,ready,windowState,windowAction,register,capture])
-    return <UIContext.Provider value={value}><ThemeProvider theme={theme}><CssBaseline />{children}{notice&&<div className="Ui_notice" role="status"><span>{notice}</span><button type="button" aria-label="关闭提示" onClick={()=>setNotice('')}>×</button></div>}</ThemeProvider></UIContext.Provider>
+    const value=useMemo(()=>({preferences,dark,dialog,setDialog,focus,setFocus,notice,notify,patch,ready,windowState,windowAction,register,capture,setCapture,captureCache}),[preferences,dark,dialog,focus,setFocus,notice,notify,patch,ready,windowState,windowAction,register,capture])
+    return <UIContext.Provider value={value}><ThemeProvider theme={theme}>{children}{notice&&<div id="notice" className="visible" role="status"><span>{notice}</span><button type="button" aria-label="关闭提示" onClick={()=>setNotice('')}>×</button></div>}</ThemeProvider></UIContext.Provider>
 }
 export function useCommands(scope, callback) {
     const {register}=useUI(), latest=useRef(callback)
@@ -97,6 +104,8 @@ export function useCommands(scope, callback) {
 }
 export function GlobalMusicCommands(){
     const player=useMusicPlayer()
+    const {notify}=useUI()
+    useEffect(()=>{if(player.musicError)notify(player.musicError)},[player.musicError,notify])
     useCommands('music',id=>{
         if(id==='play')player.togglePlay();if(id==='previous')player.playPrevious();if(id==='next')player.playNext()
     })

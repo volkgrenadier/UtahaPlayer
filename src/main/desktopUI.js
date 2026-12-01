@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeImage, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -55,6 +55,10 @@ function installDesktopUI() {
     }
     const handle = (channel, fn) => ipcMain.handle(channel, async (event, ...args) => fn(trustedWindow(event), ...args));
     handle('ui-get-preferences', () => preferences());
+    handle('ui-copy-track-title', (_, title) => {
+        if (typeof title !== 'string') throw new TypeError('歌名必须是文本');
+        clipboard.writeText(title);
+    });
     handle('ui-patch-preferences', async (_, patch) => {
         if (JSON.stringify(patch).length > 524288) throw new Error('设置过大');
         const next = patchPreferences(await preferences(), patch);

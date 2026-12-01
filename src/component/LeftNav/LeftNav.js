@@ -1,16 +1,66 @@
 import React from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
-import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded'
-import FavoriteBorderRoundedIcon from '@mui/icons-material/FavoriteBorderRounded'
-import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
-import MusicNoteOutlinedIcon from '@mui/icons-material/MusicNoteOutlined'
-import SlideshowOutlinedIcon from '@mui/icons-material/SlideshowOutlined'
-import PhotoOutlinedIcon from '@mui/icons-material/PhotoOutlined'
-import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
-import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
-import './LeftNav.scss'
-const items=[['/','首页',HomeOutlinedIcon],['/music','音乐',MusicNoteOutlinedIcon],['/video','视频',SlideshowOutlinedIcon],['/photo','图片',PhotoOutlinedIcon],['/collect','收藏',FavoriteBorderRoundedIcon],['/recent','最近',AccessTimeRoundedIcon]]
-export default function LeftNav(){
-    const navigate=useNavigate()
-    return <aside className="sideBar_container" aria-label="主导航"><div className="sideBar_brand"><span>U</span><strong>Utaha.</strong></div><nav className="sideBar"><div className="sideBar_sectionLabel">媒体库</div>{items.map(([to,label,Icon])=><NavLink key={to} to={to} end={to==='/'} draggable={false} onDragStart={e=>e.preventDefault()} title={label} aria-label={label} className={({isActive})=>`nav-item${isActive?' active':''}`}><Icon className="nav-icon" aria-hidden="true" /><span className="nav-txt">{label}</span></NavLink>)}</nav><div className="sideBar_bottom"><button type="button" className="nav-item" aria-label="添加本地媒体" title="添加本地媒体" onClick={()=>navigate('/',{state:{openImport:Date.now()}})}><CreateNewFolderOutlinedIcon className="nav-icon" /><span className="nav-txt">添加本地媒体</span></button><NavLink to="/settings" title="设置" aria-label="设置" className={({isActive})=>`nav-item sideBar_settings${isActive?' active':''}`}><SettingsOutlinedIcon className="nav-icon" aria-hidden="true" /><span className="nav-txt">设置</span></NavLink></div></aside>
+import { Link, useLocation } from 'react-router-dom'
+import { useUI } from '../../ui/UIContext'
+import { useLibrary } from '../../ui/atelier/Library'
+import Icon from '../../ui/atelier/Icon'
+const links = [
+  ['/', '书房', 'home'],
+  ['/music', '音乐', 'disc'],
+  ['/video', '视频', 'film'],
+  ['/photo', '画册', 'image'],
+  ['/collect', '收藏', 'heart'],
+  ['/recent', '最近', 'history'],
+  ['/music/style', '样式工坊', 'sliders']
+]
+export default function LeftNav({ playing = false }) {
+  const { pathname } = useLocation(),
+    lib = useLibrary(),
+    { setDialog } = useUI()
+  const active =
+    pathname === '/photo-capture' ? '/video' : pathname.startsWith('/photo/') ? '/photo' : pathname
+  function row([path, name, glyph]) {
+    const count = path === '/collect' ? lib?.summary.favoriteCount : lib?.summary.counts[path.slice(1)]
+    return (
+      <Link
+        key={path}
+        to={path}
+        className="nav-item"
+        aria-current={active === path ? 'page' : undefined}
+        draggable={false}
+        onDragStart={(e) => e.preventDefault()}
+      >
+        <span className="nav-item-main">
+          <Icon name={glyph} />
+          <span>{name}</span>
+        </span>
+        {path === '/music' && playing ? (
+          <span className="nav-eq" aria-label="播放中">
+            <i />
+            <i />
+            <i />
+          </span>
+        ) : (
+          count !== undefined && <span className="nav-item-count">{count}</span>
+        )}
+      </Link>
+    )
+  }
+  return (
+    <aside className="app-sidebar" aria-label="主导航侧栏">
+      <nav id="navigation" className="sidebar-nav" aria-label="媒体库导航">
+        {links.slice(0, 4).map(row)}
+        <div className="sidebar-divider" />
+        {links.slice(4).map(row)}
+      </nav>
+      <div className="sidebar-footer">
+        <button className="nav-item" onClick={() => setDialog({ kind: 'import', type: 'all' })}>
+          <span className="nav-item-main">
+            <Icon name="folderPlus" />
+            导入媒体
+          </span>
+        </button>
+        {row(['/settings', '偏好设置', 'settings'])}
+      </div>
+    </aside>
+  )
 }

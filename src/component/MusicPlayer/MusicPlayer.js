@@ -1,79 +1,416 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import PlayArrowIcon from '@mui/icons-material/PlayArrow'
-import PauseIcon from '@mui/icons-material/Pause'
-import SkipPreviousIcon from '@mui/icons-material/SkipPrevious'
-import SkipNextIcon from '@mui/icons-material/SkipNext'
-import ShuffleIcon from '@mui/icons-material/Shuffle'
-import RepeatIcon from '@mui/icons-material/Repeat'
-import RepeatOneIcon from '@mui/icons-material/RepeatOne'
-import VolumeUpIcon from '@mui/icons-material/VolumeUp'
-import VolumeOffIcon from '@mui/icons-material/VolumeOff'
-import QueueMusicIcon from '@mui/icons-material/QueueMusic'
-import CloseIcon from '@mui/icons-material/Close'
-import LinkIcon from '@mui/icons-material/Link'
-import AlbumIcon from '@mui/icons-material/Album'
-import LyricsOutlinedIcon from '@mui/icons-material/LyricsOutlined'
-import OpenInFullIcon from '@mui/icons-material/OpenInFull'
-import ArrowBackIcon from '@mui/icons-material/ArrowBack'
-import AddIcon from '@mui/icons-material/Add'
-import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder'
-import FavoriteIcon from '@mui/icons-material/Favorite'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
-import MusicNoteIcon from '@mui/icons-material/MusicNote'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useMusicPlayer } from '../../context/MusicPlayerContext'
 import { useUI } from '../../ui/UIContext'
-import { toFileUrl } from '../../utils/mediaUrl'
-import { findRequestedMedia } from '../../utils/mediaSelection'
-import { useNotification } from '../../utils/NotificationProvider'
+import LayoutPlayer from '../../ui/LayoutPlayer'
 import VinylPlayer from './VinylPlayer'
 import ImmersiveLyricsView from './ImmersiveLyricsView'
-import LayoutPlayer from '../../ui/LayoutPlayer'
-import './MusicPlayer.scss'
-const MODES=[['sequential play','顺序播放',RepeatIcon],['shuffle','随机播放',ShuffleIcon],['single loop','单曲循环',RepeatOneIcon]]
-const time=v=>Number.isFinite(v)&&v>0?`${Math.floor(v/60)}:${String(Math.floor(v%60)).padStart(2,'0')}`:'0:00'
-const same=(a,b)=>Boolean(a&&b&&((a.id&&a.id===b.id)||(a.path&&a.path===b.path)))
-function Cover({song}){const [failed,setFailed]=useState('');const src=toFileUrl(song?.coverUrl||song?.thumbnailUrl||'');return src&&failed!==src?<img src={src} alt="" onError={()=>setFailed(src)}/>:<MusicNoteIcon />}
-export default function MusicPlayer(){
-    const player=useMusicPlayer(),ui=useUI(),{notify:notifications}=useNotification(),navigate=useNavigate(),location=useLocation()
-    const {musicList,currentMusic,isPlaying,isMuted,currentMode,currentTime,totalTime,progress,volumeLevel,lyrics,togglePlay,selectMusic,playPrevious,playNext,seekToTime,seekToProgress,applyVolume,toggleMute,setPlaybackMode,selectLyricsFile}=player
-    const [effect,setEffect]=useState('VinylPlayer'),[queueOpen,setQueueOpen]=useState(false),[query,setQuery]=useState(''),[managing,setManaging]=useState(false),[busy,setBusy]=useState(false),[addOpen,setAddOpen]=useState(false),[idle,setIdle]=useState(false),[favorite,setFavorite]=useState(false)
-    const queueRef=useRef(null),queueToggle=useRef(null),effectTouched=useRef(false),routeHandled=useRef(''),idleTimer=useRef(null)
-    const mode=MODES.find(m=>m[0]===currentMode)||MODES[0],ModeIcon=mode[2]
-    const layout=ui.preferences.layouts.find(l=>l.id===ui.preferences.activeLayout)
-    useEffect(()=>{let active=true;Promise.resolve(window.electronFeatures?.getUserConfig?.('music')).then(config=>{if(active&&!effectTouched.current&&['VinylPlayer','ImmersiveLyrics'].includes(config?.playerEffect))setEffect(config.playerEffect)}).catch(()=>{});return()=>{active=false}},[])
-    useEffect(()=>{setFavorite(Boolean(currentMusic?.favorite))},[currentMusic])
-    useEffect(()=>{
-        const id=location.state?.mediaId,path=location.state?.mediaPath,key=`${location.key}:${id||path||''}`
-        if((!id&&!path)||!musicList.length||routeHandled.current===key)return
-        const requested=findRequestedMedia(musicList,{mediaId:id,mediaPath:path})
-        if(requested){routeHandled.current=key;selectMusic(requested,{autoplay:Boolean(location.state?.resume)})}
-    },[location.key,location.state,musicList,selectMusic])
-    useEffect(()=>{
-        const outside=e=>{if(queueOpen&&!queueRef.current?.contains(e.target)&&!queueToggle.current?.contains(e.target)&&!e.target.closest?.('[role="dialog"],[role="alertdialog"]'))setQueueOpen(false)}
-        const escape=e=>{if(e.key==='Escape'&&queueOpen){e.preventDefault();e.stopPropagation();setQueueOpen(false);queueToggle.current?.focus()}}
-        document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape)
-        return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape)}
-    },[queueOpen])
-    useEffect(()=>{window.clearTimeout(idleTimer.current);setIdle(false);if(isPlaying&&ui.focus)idleTimer.current=window.setTimeout(()=>setIdle(true),2400);return()=>window.clearTimeout(idleTimer.current)},[isPlaying,ui.focus])
-    const wake=()=>{setIdle(false);window.clearTimeout(idleTimer.current);if(isPlaying&&ui.focus)idleTimer.current=window.setTimeout(()=>setIdle(true),2400)}
-    const changeEffect=value=>{effectTouched.current=true;setEffect(value);window.electronFeatures?.setMusicPlayerEffect?.(value);ui.patch({activeLayout:''}).catch(()=>{})}
-    const importMusic=async folder=>{
-        if(busy)return;setBusy(true);setAddOpen(false)
-        try{
-            const f=window.electronFeatures
-            if(folder){if(!f?.importMusicFolder)throw new Error('无法打开本地文件夹');await f.importMusicFolder()}
-            else{if(!f?.selectAudioFiles)throw new Error('无法打开本地音乐');const files=await f.selectAudioFiles();if(files?.length){const tracks=await f.getAudioInfo(files);if(!tracks?.length)throw new Error('所选音频无法读取');await f.addMusicToLibrary(tracks);selectMusic(tracks[0])}}
-        }catch(error){ui.notify(error.message)}finally{setBusy(false)}
-    }
-    const linkLyrics=async()=>{if(!currentMusic||busy)return;setBusy(true);try{if(!await selectLyricsFile())ui.notify('未选择歌词或歌词格式不正确')}catch(error){ui.notify(error.message)}finally{setBusy(false)}}
-    const favoriteTrack=async()=>{try{const result=await window.electronFeatures?.setFavorite?.({mediaId:currentMusic?.id,path:currentMusic?.path,type:'music',favorite:!favorite});if(!result||result.status==='error')throw new Error(result?.message||'收藏更新失败');setFavorite(!favorite)}catch(error){ui.notify(error.message)}}
-    const remove=(e,song)=>notifications.popoverNotify.info(e,`从媒体库移除“${song.title||'未命名音乐'}”？不会删除源文件。`,{confirmText:'移除',cancelText:'取消',onConfirm:async()=>{try{if(same(song,currentMusic)){if(musicList.length>1)playNext();else player.pause?.()}await window.electronFeatures?.removeMusicFromLibrary?.(song.id)}catch(error){ui.notify(error.message)}},onCancel:()=>{}})
-    const filtered=musicList.filter(song=>`${song.title||''} ${song.artist||''} ${song.album||''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
-    return <div className={`MusicPlayer_container${ui.focus?' is-focus':''}${idle&&!queueOpen&&!addOpen?' is-idle':''}`} onPointerMove={wake} onFocusCapture={wake} onPointerUp={e=>{const b=e.target.closest?.('button');if(b&&e.currentTarget.contains(b))b.blur()}}>
-        <header className="MusicPlayer_header"><div className="MusicPlayer_headerLeft">{ui.focus?<button type="button" className="Ui_button" onClick={()=>ui.setFocus(false)}><ArrowBackIcon />返回</button>:<h1>音乐</h1>}<div className="MusicPlayer_effects"><button type="button" aria-pressed={effect==='VinylPlayer'} onClick={()=>changeEffect('VinylPlayer')}><AlbumIcon />唱片</button><button type="button" aria-pressed={effect==='ImmersiveLyrics'} onClick={()=>changeEffect('ImmersiveLyrics')}><LyricsOutlinedIcon />歌词</button></div></div><div className="MusicPlayer_headerRight"><button type="button" className="Ui_button" disabled={busy} aria-expanded={addOpen} onClick={()=>setAddOpen(v=>!v)}><AddIcon />添加</button>{ui.focus?<button type="button" className="Ui_button" onClick={()=>navigate('/music/style',{state:{preset:effect}})}>编辑当前样式</button>:<button type="button" className="Ui_button" onClick={()=>ui.setFocus(true)}><OpenInFullIcon />专注播放</button>}</div>{addOpen&&<div className="MusicPlayer_addMenu" role="menu"><button type="button" role="menuitem" onClick={()=>importMusic(false)}>添加音乐文件</button><button type="button" role="menuitem" onClick={()=>importMusic(true)}>添加音乐文件夹</button></div>}</header>
-        <div className="MusicPlayer_display_container">{ui.focus&&layout?<LayoutPlayer layout={layout} fit={ui.preferences.layoutFit}/>:effect==='VinylPlayer'?<VinylPlayer isPlaying={isPlaying} labelColor="var(--utaha-accent, #9d2f5c)" coverImage={currentMusic?.coverUrl||currentMusic?.thumbnailUrl} onTogglePlay={currentMusic?togglePlay:null} title={currentMusic?.title||'未选择音乐'} artist={currentMusic?.artist||''} album={currentMusic?.album||''}/>:<ImmersiveLyricsView albumColor={currentMusic?.color||'#6d3155'} secondaryColor={currentMusic?.secondaryColor||'#30223a'} title={currentMusic?.title||'未选择音乐'} artist={currentMusic?.artist||'未知艺术家'} lyrics={lyrics} currentTime={currentTime} onSeek={seekToTime}/>}{!currentMusic&&<div className="MusicPlayer_emptyActions"><button type="button" className="Ui_button primary" disabled={busy} onClick={()=>importMusic(false)}>添加音乐文件</button><button type="button" className="Ui_button" disabled={busy} onClick={()=>importMusic(true)}>添加音乐文件夹</button></div>}</div>
-        <footer className={`MusicPlayer_controller_outer_container${ui.focus&&layout?' MusicPlayer_customFallback':''}`}><div className="MusicPlayer_info_container"><span className="MusicPlayer_info_cover_container"><Cover song={currentMusic}/></span><div><strong title={currentMusic?.title}>{currentMusic?.title||'未选择音乐'}</strong><small>{currentMusic?.artist||'—'}</small></div><button type="button" className="Ui_iconButton" disabled={!currentMusic} aria-label={favorite?'取消收藏当前歌曲':'收藏当前歌曲'} onClick={favoriteTrack}>{favorite?<FavoriteIcon/>:<FavoriteBorderIcon/>}</button></div><div className="MusicPlayer_controller_container"><div className="MusicPlayer_controls"><button type="button" className="Ui_iconButton" title={mode[1]} aria-label={mode[1]} onClick={()=>setPlaybackMode(MODES[(MODES.indexOf(mode)+1)%MODES.length][0])}><ModeIcon/></button><button type="button" className="Ui_iconButton" disabled={!currentMusic} aria-label="上一首" onClick={playPrevious}><SkipPreviousIcon/></button><button type="button" className="MusicPlayer_playButton" disabled={!currentMusic} aria-label={isPlaying?'暂停':'播放'} onClick={togglePlay}>{isPlaying?<PauseIcon/>:<PlayArrowIcon/>}</button><button type="button" className="Ui_iconButton" disabled={!currentMusic} aria-label="下一首" onClick={playNext}><SkipNextIcon/></button><button type="button" className="Ui_iconButton" aria-label={effect==='VinylPlayer'?'切换为沉浸式歌词':'切换为唱片播放'} onClick={()=>changeEffect(effect==='VinylPlayer'?'ImmersiveLyrics':'VinylPlayer')}>{effect==='VinylPlayer'?<LyricsOutlinedIcon/>:<AlbumIcon/>}</button></div><div className="MusicPlayer_progressRow"><small>{time(currentTime)}</small><input type="range" min="0" max="100" step="0.1" value={Number.isFinite(progress)?Math.max(0,Math.min(100,progress)):0} disabled={!currentMusic||!Number.isFinite(totalTime)||totalTime<=0} aria-label="音乐播放进度" aria-valuetext={`${time(currentTime)} / ${time(totalTime)}`} onChange={e=>seekToProgress(Number(e.target.value))}/><small>{time(totalTime)}</small></div></div><div className="MusicPlayer_rightControls">{ui.focus&&layout&&!layout.nodes.some(n=>n.type==='controls'&&!n.hidden)&&<button type="button" className="Ui_iconButton MusicPlayer_fallbackPlay" disabled={!currentMusic} aria-label={isPlaying?'暂停':'播放'} onClick={togglePlay}>{isPlaying?<PauseIcon/>:<PlayArrowIcon/>}</button>}<button type="button" className="Ui_iconButton" disabled={!currentMusic||busy} aria-label="关联歌词" onClick={linkLyrics}><LinkIcon/></button><button type="button" className="Ui_iconButton" aria-label={isMuted?'取消静音':'静音'} onClick={toggleMute}>{isMuted?<VolumeOffIcon/>:<VolumeUpIcon/>}</button><input type="range" min="0" max="100" value={volumeLevel} aria-label="音乐音量" onChange={e=>applyVolume(e.target.value)} onPointerUp={e=>applyVolume(e.currentTarget.value,{persist:true})} onKeyUp={e=>applyVolume(e.currentTarget.value,{persist:true})}/><button type="button" ref={queueToggle} className="Ui_iconButton MusicPlayer_playlist_button" aria-label="播放列表" aria-expanded={queueOpen} onClick={()=>setQueueOpen(v=>!v)}><QueueMusicIcon/></button></div></footer>
-        {queueOpen&&<aside ref={queueRef} className="MusicPlayer_playlist" role="dialog" aria-label="播放列表"><header><h2>播放列表 <small>{musicList.length}</small></h2><button type="button" className="Ui_iconButton" aria-label="关闭音乐播放列表" onClick={()=>{setQueueOpen(false);queueToggle.current?.focus()}}><CloseIcon/></button></header><div className="MusicPlayer_queueSearch"><input type="search" aria-label="搜索播放列表" placeholder="搜索歌曲、艺术家" value={query} onChange={e=>setQuery(e.target.value)}/><button type="button" className="Ui_button" aria-pressed={managing} onClick={()=>setManaging(v=>!v)}>管理</button></div><div className="MusicPlayer_queueItems">{filtered.map(song=><div className={`MusicPlayer_queueItem${same(song,currentMusic)?' is-current':''}`} key={song.id||song.path}><button type="button" className="MusicPlayer_queueSelect" aria-label={`播放 ${song.title||'未命名音乐'}`} onClick={()=>selectMusic(song)}><span className="MusicPlayer_queueCover"><Cover song={song}/></span><span><strong>{song.title||'未命名音乐'}</strong><small>{song.artist||'未知艺术家'}{song.album?` · ${song.album}`:''}</small></span><small>{same(song,currentMusic)&&isPlaying?'♫':time(Number(song.duration))}</small></button>{managing&&<button type="button" className="Ui_iconButton" aria-label={`从媒体库移除 ${song.title||'未命名音乐'}`} onClick={e=>remove(e,song)}><DeleteOutlineIcon/></button>}</div>)}{!filtered.length&&<p className="Ui_muted MusicPlayer_queueEmpty">{musicList.length?'没有匹配的歌曲':'暂无音乐'}</p>}</div><footer><button type="button" className="Ui_button" disabled={busy} onClick={()=>importMusic(false)}>添加音乐文件</button></footer></aside>}
+import FocusTrack from './FocusTrack'
+import ScrollTitle from './ScrollTitle'
+import { useRoomQueueBounds } from '../../ui/atelier/useRoomQueueBounds'
+import { activeLyricIndex } from '../../utils/parseLyrics'
+import Icon from '../../ui/atelier/Icon'
+import { Art, Button, Empty, Favorite, KeyButton, Range } from '../../ui/atelier/Controls'
+import { artwork, mediaKey, mediaTime, mediaTitle, durationOf } from '../../ui/atelier/media'
+import { findRequestedMedia } from '../../utils/mediaSelection'
+
+const modes = [
+  ['sequential play', '顺序播放', 'repeat'],
+  ['single loop', '单曲循环', 'repeat'],
+  ['shuffle', '随机播放', 'shuffle']
+]
+const effects = [
+  ['VinylPlayer', '唱盘', 'disc'],
+  ['Split', '并置夜读', 'split'],
+  ['ImmersiveLyrics', '手稿', 'lyrics']
+]
+function Transport({ p }) {
+  const i = Math.max(
+      0,
+      modes.findIndex(([k]) => k === p.currentMode)
+    ),
+    mode = modes[i],
+    disabled = !p.currentMusic
+  return (
+    <div className="transport">
+      <div className="transport-slider">
+        <time>{mediaTime(p.currentTime)}</time>
+        <Range
+          label="音乐播放进度"
+          max={p.totalTime}
+          step={0.01}
+          value={p.currentTime}
+          onValue={p.seekToTime}
+          disabled={!p.totalTime}
+        />
+        <time>{mediaTime(p.totalTime)}</time>
+      </div>
+      <div className="transport-line">
+        <div className="transport-left">
+          <KeyButton
+            icon={mode[2]}
+            label={mode[1]}
+            onPointerUp={(e) => {
+              if (e.pointerType !== 'touch') e.currentTarget.blur()
+            }}
+            onClick={() => p.setPlaybackMode(modes[(i + 1) % modes.length][0])}
+          />
+        </div>
+        <div className="transport-main">
+          <KeyButton icon="prev" label="上一曲" disabled={disabled} onClick={p.playPrevious} />
+          <KeyButton
+            kind="play-circle icon-btn"
+            icon={p.isPlaying ? 'pause' : 'play'}
+            label={p.isPlaying ? '暂停' : '播放'}
+            disabled={disabled}
+            onClick={p.togglePlay}
+          />
+          <KeyButton icon="next" label="下一曲" disabled={disabled} onClick={p.playNext} />
+        </div>
+        <div className="transport-right">
+          <KeyButton
+            icon={p.isMuted ? 'mute' : 'vol'}
+            label={p.isMuted ? '取消静音' : '静音'}
+            onClick={p.toggleMute}
+          />
+          <Range
+            label="音乐音量"
+            value={p.isMuted ? 0 : p.volumeLevel}
+            onValue={(v) => p.applyVolume(v)}
+            onCommit={(v) => p.applyVolume(v, { persist: true })}
+          />
+        </div>
+      </div>
     </div>
+  )
+}
+export default function MusicPlayer() {
+  const p = useMusicPlayer(),
+    ui = useUI(),
+    loc = useLocation(),
+    focus = loc.pathname === '/music/focus'
+  const { musicList, selectMusic } = p
+  const song = p.currentMusic,
+    title = song ? mediaTitle(song) : '尚未载入唱片',
+    artist = [song?.artist, song?.album].filter(Boolean).join(' · ')
+  const [effect, setEffect] = useState('VinylPlayer'),
+    [saved, setSaved] = useState(true),
+    [queueChoice, setQueue] = useState(null),
+    [wide, setWide] = useState(() => window.innerWidth >= 960),
+    [query, setQuery] = useState(''),
+    [manage, setManage] = useState(false)
+  const queue = queueChoice ?? wide
+  useEffect(() => {
+    const media = window.matchMedia?.('(max-width: 959px)')
+    const resize = (e) => setWide(!e.matches)
+    media?.addEventListener?.('change', resize)
+    return () => media?.removeEventListener?.('change', resize)
+  }, [])
+  const touched = useRef(false),
+    manuscriptPosition = useRef(null),
+    handled = useRef(''),
+    stage = useRef(null)
+  const layout = ui.preferences.layouts.find((l) => l.id === ui.preferences.activeLayout),
+    custom = focus && layout && saved
+  useEffect(() => {
+    let live = true
+    Promise.resolve(window.electronFeatures?.getUserConfig?.('music'))
+      .then((c) => {
+        if (live && !touched.current && effects.some(([e]) => e === c?.playerEffect))
+          setEffect(c.playerEffect)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+  useEffect(() => {
+    if (!loc.state?.mediaId && !loc.state?.mediaPath) return
+    const requested = findRequestedMedia(musicList, loc.state)
+    if (requested && handled.current !== loc.key) {
+      handled.current = loc.key
+      selectMusic(requested, {
+        autoplay: !!(loc.state.autoplay || loc.state.resume),
+        positionMs: loc.state.positionMs
+      })
+    }
+  }, [loc.key, loc.state, musicList, selectMusic])
+  const { selectLyricsFile } = p
+  const { notify, setDialog } = ui
+  const attach = useCallback(async () => {
+    if (!song) {
+      setDialog({ kind: 'import', type: 'music' })
+      return
+    }
+    try {
+      await selectLyricsFile()
+    } catch (e) {
+      notify(e.message)
+    }
+  }, [song, selectLyricsFile, notify, setDialog])
+  const change = (v) => {
+    touched.current = true
+    setEffect(v)
+    setSaved(false)
+    window.electronFeatures?.setMusicPlayerEffect?.(v)?.catch?.((e) => ui.notify(e.message))
+  }
+  const split = !focus && effect === 'Split',
+    words = effect === 'ImmersiveLyrics' || (focus && effect === 'Split')
+  const seg = (
+    <div className="seg" role="group" aria-label={focus ? '沉浸视图切换' : '唱房视图切换'}>
+      {effects
+        .filter(([v]) => !focus || v !== 'Split')
+        .map(([v, n, i]) => (
+          <Button
+            key={v}
+            kind=""
+            icon={i}
+            aria-pressed={!custom && (v === effect || (focus && words && v === 'ImmersiveLyrics'))}
+            onClick={() => change(v)}
+          >
+            {focus ? (v === 'VinylPlayer' ? '黑胶唱盘' : '歌词手稿') : n}
+          </Button>
+        ))}
+      {focus && layout && (
+        <Button kind="" icon="layers" aria-pressed={!!custom} onClick={() => setSaved(true)}>
+          自定画布
+        </Button>
+      )}
+    </div>
+  )
+  // Update only the arm's angle. The disc and the stationary lighting retain their DOM identity.
+  useLayoutEffect(() => {
+    stage.current?.style.setProperty('--needle-angle', `${-8 + (24 * (p.progress || 0)) / 100}deg`)
+  }, [p.progress, focus, words, split, custom])
+  useRoomQueueBounds(stage, !focus)
+  const deck = (
+    <VinylPlayer
+      standalone={focus}
+      coverImage={song ? artwork(song) : null}
+      title={title}
+      isPlaying={p.isPlaying}
+      onTogglePlay={() => (song ? p.togglePlay() : ui.setDialog({ kind: 'import', type: 'music' }))}
+    />
+  )
+  const cueIndex = activeLyricIndex(p.lyrics, p.currentTime)
+  const manuscript = (
+    <ImmersiveLyricsView
+      lyrics={p.lyrics}
+      plainLyrics={p.plainLyrics}
+      loading={p.lyricsLoading}
+      hasTrack={Boolean(song)}
+      trackKey={mediaKey(song)}
+      position={manuscriptPosition}
+      current={cueIndex}
+      onSeek={p.seekToTime}
+      onAttach={attach}
+    />
+  )
+  const sheet = <div className="lyric-sheet">{manuscript}</div>
+  const arrangement = (
+    <div className="room-arrangement">
+      <div className="room-jacket" aria-hidden="true">
+        <Art item={song} />
+      </div>
+      {deck}
+    </div>
+  )
+  const cues = (p.lyrics || []).slice(Math.max(0, cueIndex), Math.max(0, cueIndex) + 2)
+  if (focus)
+    return (
+      <section ref={stage} className={'focus-page ' + (custom ? 'custom-focus' : 'listening-focus')}>
+        <header className="focus-switchbar">
+          <Link to="/music" className="btn focus-exit" aria-label="退出沉浸">
+            <Icon name="back" />
+            <span className="focus-exit-text">退出沉浸</span>
+          </Link>
+          {custom && <span className="custom-name">{layout.name}</span>}
+          {custom ? (
+            <div className="focus-switches">
+              {seg}
+              <select
+                aria-label="自定义画布比例"
+                value={ui.preferences.layoutFit}
+                onChange={(e) => ui.patch({ layoutFit: e.target.value }).catch(() => {})}
+              >
+                <option value="adaptive">铺满视口</option>
+                <option value="contain">锁定比例</option>
+              </select>
+              <Link className="text-link" to="/music/style">
+                <Icon name="sliders" />
+                编辑样式
+              </Link>
+            </div>
+          ) : (
+            seg
+          )}
+        </header>
+        {custom ? (
+          <>
+            <div className={'applied-layout ' + ui.preferences.layoutFit}>
+              <LayoutPlayer layout={layout} fit={ui.preferences.layoutFit} />
+            </div>
+            {!layout.nodes.some((n) => !n.hidden && n.type === 'controls') && (
+              <footer className="custom-fallback console-footer">
+                <Transport p={p} />
+              </footer>
+            )}
+          </>
+        ) : (
+          <div className="focus-face">
+            <div className={'focus-spread ' + (words ? 'reading' : 'listening')}>
+              {words ? manuscript : deck}
+              <aside className="focus-sleeve">
+                <div className="focus-inlay">
+                  <div className="focus-art">
+                    <Art item={song} className="focus-cover" alt={title + ' 封套'} />
+                  </div>
+                  <FocusTrack song={song} title={title} artist={artist} error={p.musicError} />
+                </div>
+                <div className="focus-controls">
+                  <Transport p={p} />
+                </div>
+              </aside>
+            </div>
+          </div>
+        )}
+      </section>
+    )
+  return (
+    <div ref={stage} className="player-columns music-columns" data-queue={queue ? 'open' : 'closed'}>
+      <section className="player-main">
+        <header className="room-toolbar">
+          {seg}
+          <div className="actions">
+            <Link className="text-link" to="/music/style">
+              <Icon name="sliders" />
+              样式工坊
+            </Link>
+            <Button
+              kind="btn queue-trigger"
+              icon="list"
+              aria-expanded={queue}
+              onClick={() => setQueue(!queue)}
+            >
+              播放目录
+            </Button>
+            <Link className="btn primary room-tool" to="/music/focus">
+              <Icon name="focus" />
+              沉浸播放
+            </Link>
+          </div>
+        </header>
+        <div className={'music-stage ' + (split ? 'with-split' : words ? 'with-lyrics' : '')}>
+          {split ? (
+            <>
+              <div className="split-deck-pane">{arrangement}</div>
+              <div className="split-lyric-pane">{sheet}</div>
+            </>
+          ) : words ? (
+            sheet
+          ) : (
+            arrangement
+          )}
+        </div>
+        <footer className="console-footer">
+          <div className="now-line">
+            <div className="console-title">
+              <Art item={song} className="console-cover" />
+              <div className="track-heading">
+                <h1><ScrollTitle title={title} copyable={Boolean(song)} /></h1>
+                <p>{p.musicError || artist}</p>
+              </div>
+            </div>
+            <Favorite item={song} type="music" />
+          </div>
+          <Transport p={p} />
+        </footer>
+      </section>
+      <aside className="queue" id="music-queue" hidden={!queue}>
+        <div className="section-head">
+          <h2>播放目录</h2>
+          <small className="unit">共 {p.musicList.length} 首</small>
+        </div>
+        <label className="search-field">
+          <Icon name="search" />
+          <input
+            type="search"
+            aria-label="筛选播放目录"
+            placeholder="筛选曲名或创作者…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <div className="queue-items">
+          {p.musicList.map((m, i) => {
+            if (![m.title, m.artist].join(' ').toLowerCase().includes(query.toLowerCase())) return null
+            const active = mediaKey(m) === mediaKey(song)
+            return (
+              <div key={mediaKey(m)} className={'media-row room-row' + (active ? ' current' : '')}>
+                <button
+                  className="row-main"
+                  aria-current={active || undefined}
+                  aria-label={'播放 ' + mediaTitle(m)}
+                  onClick={() => p.selectMusic(m)}
+                >
+                  <span className="row-index">{String(i + 1).padStart(2, '0')}</span>
+                  <Art item={m} className="small-cover" />
+                  <span className="row-text">
+                    <strong>{mediaTitle(m)}</strong>
+                    <small>{m.artist || '本地音乐'}</small>
+                  </span>
+                  <time className="unit">{durationOf(m) ? mediaTime(durationOf(m)) : '—'}</time>
+                </button>
+                {manage && (
+                  <KeyButton
+                    icon="x"
+                    label={'从目录移除 ' + m.title}
+                    onClick={() =>
+                      window.electronFeatures.removeMusicFromLibrary(m.id).catch((e) => ui.notify(e.message))
+                    }
+                  />
+                )}
+              </div>
+            )
+          })}
+          {!p.musicList.length && <Empty title="暂无本地音乐" />}
+        </div>
+        <div className="actions">
+          <Button
+            kind="text-link"
+            icon="plus"
+            onClick={() => ui.setDialog({ kind: 'import', type: 'music' })}
+          >
+            导入本地音频
+          </Button>
+          {p.musicList.length > 0 && (
+            <Button kind="text-link queue-manage" aria-pressed={manage} onClick={() => setManage(!manage)}>
+              {manage ? '完成' : '管理'}
+            </Button>
+          )}
+        </div>
+        {!words && !split && cues.length > 0 && (
+          <section className="queue-lyrics">
+            <header>
+              <h3>同步手稿</h3>
+              <Button kind="text-link" onClick={() => change('ImmersiveLyrics')}>
+                全部歌词
+              </Button>
+            </header>
+            {cues.map((c, i) => (
+              <button
+                key={`${c.time}-${i}`}
+                className="queue-cue"
+                aria-current={cueIndex >= 0 && i === 0}
+                onClick={() => p.seekToTime(c.time)}
+              >
+                <time>{mediaTime(c.time)}</time>
+                <span>{c.text}</span>
+              </button>
+            ))}
+          </section>
+        )}
+      </aside>
+    </div>
+  )
 }

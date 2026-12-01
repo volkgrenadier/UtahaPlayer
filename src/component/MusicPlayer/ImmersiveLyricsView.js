@@ -1,164 +1,192 @@
-import React, { useState, useEffect, useRef } from 'react';
-import './ImmersiveLyricsView.scss';
+import React, { memo, useLayoutEffect, useRef, useState } from 'react'
+import { Button } from '../../ui/atelier/Controls'
+import { mediaTime } from '../../ui/atelier/media'
 
-/**
- * 沉浸式歌词播放模式组件 (优化版)
- * 苹果风格设计的沉浸式歌词展示，支持动态背景色
- * 
- * @param {Object} props
- * @param {string} props.albumColor - 专辑主色调
- * @param {string} props.secondaryColor - 专辑次要色调
- * @param {string} props.title - 歌曲标题
- * @param {string} props.artist - 歌手名称
- * @param {Array} props.lyrics - 歌词数组 [{time: 时间秒数, text: "歌词文本"}, ...]
- * @param {number} props.currentTime - 当前播放时间(秒)
- * @param {function} props.onSeek - (可选) 当用户点击特定歌词时的回调函数
- */
-const ImmersiveLyricsView = ({
-    albumColor = "#6d3155",
-    secondaryColor = "#30223a",
-    title = "未知歌曲",
-    artist = "未知艺术家",
-    lyrics = [],
-    currentTime = 0,
-    onSeek = null
-}) => {
-    // 当前高亮歌词的索引
-    const [activeLyricIndex, setActiveLyricIndex] = useState(0);
-    // 歌词容器引用，用于滚动
-    const lyricsContainerRef = useRef(null);
-    
-    // CSS变量，用于动态设置背景色
-    const cssVariables = {
-        '--album-color-primary': albumColor,
-        '--album-color-secondary': secondaryColor
-    };
-    
-    // 监听当前时间变化，更新歌词高亮
-    useEffect(() => {
-        // 找到当前时间应该显示的歌词
-        const newActiveIndex = lyrics.findIndex((lyric, index) => {
-            const nextLyric = lyrics[index + 1];
-            if (!nextLyric) return true;
-            return currentTime >= lyric.time && currentTime < nextLyric.time;
-        });
-        
-        // 如果找到有效索引，且不同于当前索引，则更新
-        if (newActiveIndex !== -1 && newActiveIndex !== activeLyricIndex) {
-            setActiveLyricIndex(newActiveIndex);
-            
-            // 滚动到当前歌词位置
-            if (lyricsContainerRef.current) {
-                const lyricElements = lyricsContainerRef.current.querySelectorAll('.lyrics_item');
-                if (lyricElements[newActiveIndex]) {
-                    lyricElements[newActiveIndex].scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'center'
-                    });
-                }
-            }
-        }
-    }, [currentTime, lyrics, activeLyricIndex]);
+const noLines = []
+export default memo(function ImmersiveLyricsView({
+  lyrics = noLines,
+  plainLyrics = noLines,
+  current = -1,
+  hasTrack,
+  loading,
+  trackKey,
+  position,
+  onSeek,
+  onAttach
+}) {
+  const list = useRef(null)
+  const ownedPosition = useRef(null)
+  const bookmark = position || ownedPosition
+  const followTarget = useRef(null)
+  const initial = useRef(true)
+  const [browsing, setBrowsing] = useState(false)
+  const timed = lyrics.length > 0
+  const empty = !timed && !plainLyrics.length
 
-    // 获取需要显示的歌词 (前两行，当前行，后两行)
-    const getVisibleLyrics = () => {
-        const visibleLyrics = [];
-        
-        // 前两句歌词
-        for (let i = Math.max(0, activeLyricIndex - 2); i < activeLyricIndex && i < lyrics.length; i++) {
-            visibleLyrics.push({
-                text: lyrics[i].text,
-                type: 'previous',
-                index: i,
-                time: lyrics[i].time
-            });
-        }
-        
-        // 当前歌词
-        if (lyrics[activeLyricIndex]) {
-            visibleLyrics.push({
-                text: lyrics[activeLyricIndex].text,
-                type: 'active',
-                index: activeLyricIndex,
-                time: lyrics[activeLyricIndex].time
-            });
-        }
-        
-        // 后两句歌词
-        for (let i = activeLyricIndex + 1; i < Math.min(lyrics.length, activeLyricIndex + 3); i++) {
-            visibleLyrics.push({
-                text: lyrics[i].text,
-                type: 'next',
-                index: i,
-                time: lyrics[i].time
-            });
-        }
-        
-        return visibleLyrics;
-    };
-    
-    // 格式化歌词的辅助函数 - 处理换行
-    const formatLyric = (text) => {
-        if (!text) return '';
-        // 将歌词中的换行符替换为<br>标签
-        return text.split('\n').map((line, index) => (
-            <React.Fragment key={index}>
-                {index > 0 && <br />}
-                {line}
-            </React.Fragment>
-        ));
-    };
-    
+  useLayoutEffect(() => {
+    const root = list.current
+    const lines = timed ? lyrics : plainLyrics
+    if (!bookmark.current || bookmark.current.track !== trackKey || bookmark.current.lines !== lines) {
+      bookmark.current = { track: trackKey, lines, top: 0, manual: false }
+    }
+    const entry = bookmark.current
+    setBrowsing(entry.manual)
+    initial.current = true
+    followTarget.current = null
+    root.scrollTop = entry.top
+    return () => {
+      entry.top = root.scrollTop
+    }
+  }, [bookmark, trackKey, timed, lyrics, plainLyrics])
 
-    
-    // 处理歌词点击事件 - 如果提供了onSeek回调，则跳转到对应时间
-    const handleLyricClick = (time) => {
-        if (onSeek && typeof onSeek === 'function') {
-            onSeek(time);
-        }
-    };
-    
-    // 获取要显示的歌词
-    const visibleLyrics = getVisibleLyrics();
-    
-    return (
-        <div className="immersiveLyrics_container" style={cssVariables}>
-            {/* 背景层 */}
-            <div className="background_layer">
-                <div className="color_gradient"></div>
-            </div>
-            
-            {/* 毛玻璃效果覆盖层 */}
-            <div className="glass_overlay"></div>
-            
-            {/* 内容区 */}
-            <div className="content_container">
-                {/* 顶部信息 */}
-                <div className="song_info">
-                    <h2 className="title">{title}</h2>
-                    <h3 className="artist">{artist}</h3>
-                </div>
-                
-                {/* 歌词区域 */}
-                <div className="lyrics_container" ref={lyricsContainerRef}>
-                    {visibleLyrics.length > 0 ? (
-                        visibleLyrics.map((lyric) => (
-                            <div 
-                                key={lyric.index} 
-                                className={`lyrics_item ${lyric.type} ${onSeek ? 'clickable' : ''}`}
-                                onClick={() => onSeek && handleLyricClick(lyric.time)}
-                            >
-                                {formatLyric(lyric.text)}
-                            </div>
-                        ))
-                    ) : (
-                        <div className="lyrics_item empty">暂无歌词</div>
-                    )}
-                </div>
-                
-            </div>
+  useLayoutEffect(() => {
+    if (bookmark.current?.manual || current < 0) return
+    const root = list.current
+    const node = root?.querySelector('[aria-current="true"]')
+    if (!node) return
+    const r = root.getBoundingClientRect(),
+      n = node.getBoundingClientRect()
+    if (n.top < r.top || n.bottom > r.bottom) {
+      const top = Math.max(
+        0,
+        Math.min(
+          root.scrollHeight - root.clientHeight,
+          root.scrollTop + n.top - r.top - (r.height - n.height) / 2
+        )
+      )
+      const reduced =
+        document.documentElement.dataset.reduce === 'true' ||
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      followTarget.current = top
+      if (root.scrollTo) root.scrollTo({ top, behavior: initial.current || reduced ? 'instant' : 'smooth' })
+      else root.scrollTop = top
+    }
+    initial.current = false
+  }, [bookmark, current, browsing, lyrics])
+
+  const browse = () => {
+    const root = list.current
+    if (!root || root.scrollHeight <= root.clientHeight + 1) return
+    if (followTarget.current !== null) root.scrollTo?.({ top: root.scrollTop, behavior: 'instant' })
+    followTarget.current = null
+    if (timed) {
+      bookmark.current.manual = true
+      setBrowsing(true)
+    }
+  }
+  const rememberScroll = () => {
+    const top = list.current.scrollTop
+    if (followTarget.current !== null) {
+      if (Math.abs(top - followTarget.current) < 1) followTarget.current = null
+    } else if (timed && Math.abs(top - bookmark.current.top) > 1) {
+      bookmark.current.manual = true
+      setBrowsing(true)
+    }
+    bookmark.current.top = top
+  }
+  const resumeFollow = (focusCurrent = false) => {
+    bookmark.current.manual = false
+    setBrowsing(false)
+    if (focusCurrent)
+      (list.current.querySelector('[aria-current="true"]') || list.current.querySelector('button'))?.focus({
+        preventScroll: true
+      })
+  }
+
+  const moveFocus = (event, index) => {
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    browse()
+    const rows = list.current.querySelectorAll('.focus-line')
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? rows.length - 1
+          : Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))
+    rows[next]?.focus()
+  }
+  const status = loading
+    ? '正在读取'
+    : timed
+      ? `${Math.max(0, current + 1)} / ${lyrics.length}`
+      : plainLyrics.length
+        ? '纯文本'
+        : hasTrack
+          ? '未关联歌词'
+          : '尚无曲目'
+
+  return (
+    <section className="focus-script" aria-label="歌词手稿" aria-busy={Boolean(loading)}>
+      <header className="script-heading">
+        <h2>歌词手稿</h2>
+        <span>{status}</span>
+      </header>
+      <div
+        className="focus-lines"
+        ref={list}
+        onWheel={browse}
+        onTouchMove={browse}
+        onScroll={rememberScroll}
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget) browse()
+        }}
+        tabIndex={plainLyrics.length && !timed ? 0 : undefined}
+      >
+        {empty ? (
+          <div className="manuscript-empty">
+            <p>
+              {loading
+                ? '正在读取歌词…'
+                : hasTrack
+                  ? '这首曲目尚未关联歌词手稿。'
+                  : '选择一首音乐即可阅读歌词。'}
+            </p>
+            {!loading && (
+              <Button kind="btn primary" icon={hasTrack ? 'link' : 'folderPlus'} onClick={onAttach}>
+                {hasTrack ? '导入歌词文件' : '导入音乐'}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="focus-stanzas">
+            {timed
+              ? lyrics.map((cue, i) => (
+                  <button
+                    key={`${i}-${cue.time}`}
+                    className={'focus-line' + (current === i ? ' active' : '')}
+                    aria-current={current === i ? 'true' : undefined}
+                    tabIndex={i === Math.max(0, current) ? 0 : -1}
+                    onKeyDown={(e) => moveFocus(e, i)}
+                    onClick={() => {
+                      resumeFollow()
+                      onSeek(cue.time)
+                    }}
+                  >
+                    <time>{mediaTime(cue.time)}</time>
+                    <span>{cue.text}</span>
+                  </button>
+                ))
+              : plainLyrics.map((line, i) => (
+                  <p className="manuscript-verse" key={i}>
+                    {line}
+                  </p>
+                ))}
+          </div>
+        )}
+      </div>
+      {!empty && (
+        <div className="focus-lyric-tools">
+          {browsing && (
+            <Button kind="text-link" onClick={() => resumeFollow(true)}>
+              回到当前句
+            </Button>
+          )}
+          <Button kind="text-link" icon="link" onClick={onAttach}>
+            关联歌词
+          </Button>
         </div>
-    );
-};
-
-export default ImmersiveLyricsView;
+      )}
+    </section>
+  )
+})

@@ -55,6 +55,31 @@ describe('browser media feature bridge', () => {
         })
     })
 
+test('mixed drops retain real history and publish favorite changes', async () => {
+        const {features}=createFeatures()
+        const audio=localFile('a.mp3'), photo=localFile('b.png'), video=localFile('c.webm')
+        await features.importDroppedFiles('all',[audio,photo,video])
+        expect((await features.getHomeSummary()).counts).toEqual({music:1,photo:1,video:1})
+        expect(await features.getRecentActivity()).toEqual([])
+        const [image]=(await features.getImageListShowConfig()).slideImagesCache
+        const listener=jest.fn()
+        features.onMessage('photo-list-updated',listener)
+        await features.setFavorite({type:'photo',mediaId:image.id,favorite:true})
+        expect(listener).toHaveBeenCalledWith([expect.objectContaining({favorite:true})])
+        await features.recordMediaActivity({type:'photo',mediaId:image.id})
+        await features.importDroppedFiles('all',[photo])
+        expect((await features.getRecentActivity()).map(i=>i.id)).toEqual([image.id])
+    })
+
+    test('loads attached timestamped lyrics when returning to the same song', async () => {
+        const {features}=createFeatures({'lyrics:files':[localFile('book.lrc',{text:async()=>'[00:01.20][00:10]书签'})]})
+        await features.importDroppedFiles('music',[localFile('book.mp3')])
+        const [song]=await features.getMusicList()
+        const file=await features.selectLyricsFile()
+        await features.saveLyricsAssociation(song.id,file.lyricPath)
+        expect((await features.loadLyrics(song.path)).lyricData).toEqual([{time:1.2,text:'书签'},{time:10,text:'书签'}])
+    })
+
     test('imports folders into the shared home summary and emits library updates', async () => {
         const { features, pickFiles } = createFeatures({
             'music:folder': [

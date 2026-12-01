@@ -1,53 +1,111 @@
-import React, { useState, useRef, useEffect } from 'react'
-import './ScrollTitle.scss';
+import React, { memo, useId, useLayoutEffect, useRef } from 'react'
+import { useUI } from '../../ui/UIContext'
+import { copyTrackTitle } from '../../utils/toolsFunction'
+import './ScrollTitle.scss'
 
-/**
- * @description: 滚动标题组件
- * @param {string} title - 滚动的标题文本
- * @param {boolean} hoverScroll - 是否在鼠标悬停时滚动
- * @param {function} handleClick - 点击标题时的回调函数
- * @param {number} speed - 滚动速度，默认值为20，单位为px/s，值越大，速度越快，取值范围大于0
- * @param {string} itemClassName - 标题的类名
- * @retruns {JSX.Element} 滚动标题组件
- */
-const ScrollTitle = ({title, hoverScroll, handleClick = false, speed = 20, itemClassName=''}) => {
-    const normalizedSpeed = speed > 0 ? speed : 20
-    const containerRef = useRef(null)
-    const [shouldAnimate, setShouldAnimate] = useState(false)
-    const [cssVariables, setCssVariables] = useState({
-        '--scroll-distance': '0px',
-        '--scroll-duration': '1s',
-    })
-    /**
-     * 计算滚动距离和持续时间
-     */
-    useEffect(() => {
-        let needAnimate = containerRef.current.scrollWidth > containerRef.current.clientWidth
-        let scrollDistance = containerRef.current.scrollWidth - containerRef.current.clientWidth
-        setCssVariables({
-            '--scroll-distance': `-${scrollDistance}px`,
-            '--scroll-duration': `${Math.abs(scrollDistance)/normalizedSpeed}s`,
-        })
-        setShouldAnimate(needAnimate)
-    }, [normalizedSpeed, title])
+const pixelsPerSecond = 36
+const restMs = 1100
+
+export default memo(function ScrollTitle({ title, copyable = true, disabled = false }) {
+  const viewport = useRef(null)
+  const text = useRef(null)
+  const hint = useId()
+  const { preferences, notify } = useUI()
+
+  useLayoutEffect(() => {
+    const box = viewport.current
+    const line = text.current
+    const systemMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let animation
+    let previousDistance = null
+    let alive = true
+
+    const measure = () => {
+      if (!alive) return
+      const reduced = preferences.reduceMotion || systemMotion?.matches
+      box.dataset.reduced = String(Boolean(reduced))
+      const width = box.getBoundingClientRect().width
+      const distance =
+        reduced || disabled || width <= 0 ? 0 : Math.max(0, line.getBoundingClientRect().width - width)
+      if (previousDistance !== null && Math.abs(distance - previousDistance) < 0.5) return
+      previousDistance = distance
+      const oldDuration = animation?.effect.getTiming().duration
+      const phase = oldDuration ? (animation.currentTime / oldDuration) % 2 : 0
+      animation?.cancel()
+      animation = undefined
+      box.dataset.overflow = String(distance > 0.5)
+      if (distance <= 0.5 || !line.animate) return
+
+      const travelMs = (1000 * distance) / pixelsPerSecond
+      const duration = travelMs + 2 * restMs
+      const shift = `translateX(-${distance}px)`
+      const rtl = getComputedStyle(line).direction === 'rtl'
+      const start = rtl ? shift : 'translateX(0)'
+      const end = rtl ? 'translateX(0)' : shift
+      animation = line.animate(
+        [
+          { transform: start, offset: 0 },
+          { transform: start, offset: restMs / duration },
+          { transform: end, offset: (restMs + travelMs) / duration },
+          { transform: end, offset: 1 }
+        ],
+        { duration, direction: 'alternate', iterations: Infinity, easing: 'linear' }
+      )
+      animation.currentTime = phase * duration
+    }
+
+    measure()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    observer?.observe(box)
+    observer?.observe(line)
+    document.fonts?.ready.then(measure)
+    systemMotion?.addEventListener?.('change', measure)
+    return () => {
+      alive = false
+      observer?.disconnect()
+      systemMotion?.removeEventListener?.('change', measure)
+      animation?.cancel()
+    }
+  }, [title, copyable, disabled, preferences.reduceMotion])
+
+  const line = (
+    <span className="ScrollTitle_content" ref={text} dir="auto">
+      {title}
+    </span>
+  )
+  if (!copyable)
     return (
-        <div 
-            className={`ScrollTitle_container`}
-            ref={containerRef}
-            style={cssVariables}
-        >
-            <div 
-                className={`
-                    ScrollTitle_content 
-                    ${shouldAnimate && hoverScroll ? 'ScrollTitle_content_hoverScroll' : ''} 
-                    ${itemClassName}
-                `}
-                onClick={ handleClick ? (e) => handleClick(e) : null }
-            >
-                { title }
-            </div>
-        </div>
+      <span className="ScrollTitle_container" ref={viewport}>
+        {line}
+      </span>
     )
-}
-
-export default ScrollTitle
+  const copy = async () => {
+    try {
+      await copyTrackTitle(title)
+      notify('歌名已复制')
+    } catch {
+      notify('未能复制歌名，请重试')
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="ScrollTitle_container"
+        ref={viewport}
+        disabled={disabled}
+        title={`${title}\n双击复制歌名`}
+        aria-describedby={hint}
+        onDoubleClick={copy}
+        onClick={(event) => {
+          if (event.detail === 0) copy()
+        }}
+      >
+        {line}
+      </button>
+      <span hidden id={hint}>
+        双击复制歌名，键盘可按 Enter 或空格复制
+      </span>
+    </>
+  )
+})

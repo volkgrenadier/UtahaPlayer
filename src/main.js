@@ -4,7 +4,8 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { fileURLToPath } = require('url');
-const { lyricFileType, musicFileType } = require('./config/config.js')
+const { musicFileType } = require('./config/config.js')
+const { extensions: lyricExtensions, findTrackLyrics, readLyricFile, embeddedLyrics } = require('./main/musicLyrics');
 const { needsTranscoding, getOutputPath } = require("./config/videoConfig.js");
 const { imageTypeList } = require('./config/photoConfig.js');
 const { createMainWindowOptions } = require('./main/windowOptions.js');
@@ -47,36 +48,9 @@ function normalizeFilePathForFs(filePath) {
 	return filePath;
 }
 
-// 更鲁棒的二进制解析：优先使用导出路径，其次尝试 resourcesPath 下的 asar.unpacked 路径
-function resolveBinary(pkgName, exportedPath) {
-	try {
-		if (!exportedPath) return null;
-
-		// 1) 导出的路径（开发模式或已解析的路径）
-		if (fs.existsSync(exportedPath)) return exportedPath;
-
-		// 2) 打包后常见位置：resources/app.asar.unpacked/node_modules/<pkg>/basename
-		const baseName = path.basename(exportedPath);
-		const unpackedCandidate = path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', pkgName, baseName);
-		if (fs.existsSync(unpackedCandidate)) return unpackedCandidate;
-
-		// 3) 有时在 resources/app/node_modules 下（极少数情况）
-		const appNodeCandidate = path.join(process.resourcesPath, 'app', 'node_modules', pkgName, baseName);
-		if (fs.existsSync(appNodeCandidate)) return appNodeCandidate;
-
-		// 4) 最后回退到原始导出路径（可能不可用，但尽量不返回 undefined）
-		return exportedPath;
-	} catch (err) {
-		console.error('resolveBinary 失败:', err);
-		return exportedPath;
-	}
-}
-
-const ffmpegExport = ffmpegStatic; // ffmpeg-static 通常直接导出路径字符串
-const ffprobeExport = ffprobeStatic && ffprobeStatic.path ? ffprobeStatic.path : ffprobeStatic;
-
-const ffmpegPathResolved = resolveBinary('ffmpeg-static', ffmpegExport);
-const ffprobePathResolved = resolveBinary('ffprobe-static', ffprobeExport);
+const { resolveBinaryPath } = require('./main/binaryPaths');
+const ffmpegPathResolved = resolveBinaryPath(ffmpegStatic);
+const ffprobePathResolved = resolveBinaryPath(ffprobeStatic.path);
 
 ffmpeg.setFfmpegPath(ffmpegPathResolved);
 ffmpeg.setFfprobePath(ffprobePathResolved);
@@ -196,9 +170,9 @@ async function initStore() {
 }
 
 let mainWindow = null;
+let slideSession = null;
 let slideWindow = null
 //  歌词文件类型列表
-const lyricFileTypeList = lyricFileType.map(item => item.type)
 const videoFileTypeList = ['mp4', 'webm', 'ogg', 'ogv', 'm4v', 'mkv', 'avi'];
 /**
  * @description 更新用户配置
@@ -354,54 +328,32 @@ async function chooseMusicFiles() {
 
 // 获取音频文件信息
 async function getMusicInfo(event, filePaths) {
-	try {
-		let musicArr = []
-		for (let i = 0; i < filePaths.length; i++) {
-			// 获取文件基本信息
-			const stats = fs.statSync(filePaths[i]);
-			const fileName = path.basename(filePaths[i]);
-			const info = await parseFile(filePaths[i]);
-			// console.log('歌曲meta data', info);
-			// 尝试从文件名提取艺术家和标题信息
-			let title = fileName;
-			let artist = '未知艺术家';
-			// 假设格式为 "艺术家 - 标题.扩展名"
-			const match = fileName.match(/(.+)\s-\s(.+)\..+$/);
-			if (match) {
-				artist = match[1].trim();
-				title = match[2].trim();
-			}
-			if (Object.hasOwn(info.common, 'title') && info.common.title) {
-				title = info.common.title
-			}
-			if (Object.hasOwn(info.common, 'artist') && info.common.artist) {
-				artist = info.common.artist
-			}
-			// 处理封面图片
-			let coverUrl = null;
-			if (info.common.picture && info.common.picture.length > 0) {
-				const picture = info.common.picture[0];
-				const format = picture.format || 'jpeg';
-				const base64Data = Buffer.from(picture.data).toString('base64');
-				coverUrl = `data:image/${format};base64,${base64Data}`;
-			}
-			let musicInfoObj = {
-				...info.common,
-				id: filePaths[i],
-				path: filePaths[i],
-				title: title,
-				artist: artist,
-				size: stats.size,
-				modified: stats.mtime,
-				coverUrl
-			}
-			musicArr.push(musicInfoObj)
-		}
-		return musicArr
-	} catch (error) {
-		console.error('获取音频信息失败:', error);
-		return [];
-	}
+    const items = [];
+    for (const filePath of Array.isArray(filePaths) ? filePaths : []) {
+        try {
+            const stats = await fs.promises.stat(filePath);
+            const metadata = await parseFile(filePath);
+            const {picture = [], ...tags} = metadata.common;
+            const fileName = path.basename(filePath);
+            const match = fileName.match(/(.+)\s-\s(.+)\..+$/);
+            let coverUrl = null;
+            if (picture[0]?.data) {
+                const format = (picture[0].format || 'jpeg').replace(/^image\//, '');
+                coverUrl = `data:image/${format};base64,${Buffer.from(picture[0].data).toString('base64')}`;
+            }
+            items.push({
+                ...tags, id:filePath, path:filePath,
+                title:tags.title || match?.[2].trim() || fileName,
+                artist:tags.artist || match?.[1].trim() || '未知艺术家',
+                lyrics:embeddedLyrics(metadata),
+                duration:Number(metadata.format?.duration) || 0,
+                size:stats.size, modified:stats.mtime, coverUrl,
+            });
+        } catch (error) {
+            console.warn('跳过无法读取的音频', filePath, error.message);
+        }
+    }
+    return items;
 }
 /**
  * @description 更新配置文件
@@ -435,195 +387,27 @@ function removeFromPlaylist(event, songId) {
 	}
 }
 
-// 加载歌词文件
-async function loadLyricsFile(event, filePath) {
-	try {
-		// 尝试查找同名的.lrc文件
-		const audioDir = path.dirname(filePath);
-		const audioName = path.basename(filePath, path.extname(filePath));
-		const possibleLrcPaths = [];
-		for (const extName of lyricFileTypeList) {
-			possibleLrcPaths.push(path.join(audioDir, `${audioName}.${extName}`)); // 同目录下的歌词
-		}
-
-		for (const index in possibleLrcPaths) {
-			const lyricPath = possibleLrcPaths[index];
-			if (!fs.existsSync(lyricPath)) {
-				continue;
-			}
-
-			try {
-				const stats = fs.statSync(lyricPath);
-				if (stats.isFile()) {
-					let content;
-					let handlerRes = {}
-					if (lyricFileType[index].handler) {
-						/**
-						 * handlerRes应为以下格式：
-						 * {
-								success: {boolean} 是否成功,
-								error: {string} 错误信息,
-								lyricPath: {string} 歌词文件路径,
-								info: {object} 解析后的歌词信息,
-								lyricStrData: {string} 歌词字符串数据,
-								extName: {string} 歌词文件扩展名,
-							}
-						 */
-						handlerRes = lyricFileType[index].handler(lyricPath);// 按照handler处理文件的结果
-						handlerRes.extName = lyricFileTypeList[index]; // 添加扩展名
-						if (handlerRes.success) {
-							content = handlerRes.lyricStrData;
-						} else {
-							console.error('歌词解析失败:', handlerRes.error);
-							return {
-								lyricPath,
-								lyricData: [],
-							};
-						}
-					} else {
-						content = fs.readFileSync(lyricPath, 'utf8');
-					}
-
-					return {
-						...handlerRes,
-						lyricPath,
-						lyricData: parseLyrics(content),
-					}
-				}
-			} catch (err) {
-				console.warn('读取候选歌词文件失败:', lyricPath, err.message);
-			}
-		}
-
-		// 检查歌曲是否有关联的歌词文件路径
-		const musicDb = userConfig.music.musicLibrary.musicList
-		const musicEntry = musicDb.find(m => m.path === filePath);
-		if (musicEntry && musicEntry.lyricsPath) {
-			try {
-				const content = await fs.readFileSync(musicEntry.lyricsPath, 'utf8');
-				return parseLyrics(content);
-			} catch (err) {
-				console.error('读取关联歌词文件失败:', err);
-			}
-		}
-
-		return {
-			lyricPath: '',
-			lyricData: [],
-		} // 未找到歌词文件
-	} catch (error) {
-		console.error('加载歌词文件失败:', error);
-		return {
-			lyricPath: '',
-			lyricData: [],
-		}
-	}
+function loadLyricsFile(event, filePath) {
+    const track = userConfig.music.musicLibrary.musicList.find(item => item.path === filePath);
+    return findTrackLyrics(filePath, track, track && (async () => {
+        const lines = embeddedLyrics(await parseFile(filePath, { skipCovers: true }));
+        const current = findMediaRecord(userConfig, filePath, 'music');
+        if (current && current.lyrics == null) { current.lyrics = lines; persistUserConfig(); }
+        return lines;
+    }));
 }
 
-// 解析LRC格式歌词
-function parseLyrics(lrcContent) {
-	if (!lrcContent) return [];
-	const lines = lrcContent.split('\n');
-	const timeRegex = /\[(\d{2}):(\d{2})\.(\d{2,3})\]/;
-	const lyrics = [];
-
-	lines.forEach(line => {
-		// 跳过空行和不含时间标签的行
-		if (!line.trim() || !timeRegex.test(line)) return;
-
-		// 提取所有时间标签及文本
-		const timeMatches = line.match(/\[\d{2}:\d{2}\.\d{2,3}\]/g);
-		const text = line.replace(/\[\d{2}:\d{2}\.\d{2,3}\]/g, '').trim();
-
-		if (text && timeMatches) {
-			timeMatches.forEach(timeStr => {
-				const match = timeStr.match(timeRegex);
-				if (match) {
-					const min = parseInt(match[1]);
-					const sec = parseInt(match[2]);
-					const ms = parseInt(match[3].padEnd(3, '0'));
-					// 转换为秒数
-					const timeInSeconds = min * 60 + sec + ms / 1000;
-					lyrics.push({
-						time: timeInSeconds,
-						text: text
-					});
-				}
-			});
-		}
-	});
-
-	// 按时间排序
-	return lyrics.sort((a, b) => a.time - b.time);
-}
-
-// 选择歌词文件
 async function selectLyricsFile() {
-	const result = await dialog.showOpenDialog({
-		properties: ['openFile'],
-		filters: [{ name: '歌词文件', extensions: lyricFileTypeList }]
-	});
-
-	if (!result.canceled && result.filePaths.length > 0) {
-		try {
-			const filePath = result.filePaths[0]
-			let content;
-			let handlerRes = {}
-			let index = -1 // 当前歌词文件类型的索引
-			for (let i = 0; i < lyricFileTypeList.length; i++) {
-				let extNameRegStr = `\\.(${lyricFileTypeList[i]})$`
-				let extNameReg = new RegExp(extNameRegStr, 'i')
-				if (extNameReg.test(filePath)) {
-					index = i
-					break
-				}
-			}
-			if (index !== -1 && lyricFileType[index].handler) {
-				/**
-				 * handlerRes应为以下格式：
-				 * {
-						success: {boolean} 是否成功,
-						error: {string} 错误信息,
-						lyricPath: {string} 歌词文件路径,
-						info: {object} 解析后的歌词信息,
-						lyricStrData: {string} 歌词字符串数据,
-						extName: {string} 歌词文件扩展名,
-					}
-					*/
-				handlerRes = await lyricFileType[index].handler(filePath);// 按照handler处理文件的结果
-				handlerRes.extName = lyricFileTypeList[index]; // 添加扩展名
-				if (handlerRes.success) {
-					content = handlerRes.lyricStrData;
-				} else {
-					console.error('歌词解析失败:', handlerRes.error);
-					return {
-						lyricPath: filePath,
-						lyricData: [],
-					};
-				}
-			} else {
-				content = fs.readFileSync(filePath, 'utf8');
-			}
-
-			return {
-				handlerRes: {
-					...handlerRes
-				},
-				lyricPath: filePath,
-				lyricData: parseLyrics(content),
-			}
-		} catch (error) {
-			console.error('读取歌词文件失败:', error);
-			return {
-				lyricPath: '',
-				lyricData: [],
-			}
-		}
-	}
-	return {
-		lyricPath: '',
-		lyricData: [],
-	}
+    const result = await dialog.showOpenDialog(mainWindow, {
+        properties: ['openFile'],
+        filters: [{name: '歌词文件', extensions: lyricExtensions}],
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    try {
+        return await readLyricFile(result.filePaths[0]);
+    } catch (error) {
+        return {error: error.code ? '所选歌词文件无法读取' : error.message};
+    }
 }
 
 // 保存歌词关联
@@ -712,36 +496,19 @@ function rememberLibraryFolder(type, folderPath) {
 	});
 }
 
-async function importMediaFolder(event, type) {
-	const extensionMap = {
-		music: musicFileType,
-		video: videoFileTypeList,
-		photo: imageTypeList,
-	};
-	if (!Object.hasOwn(extensionMap, type)) {
-		throw new TypeError('不支持的媒体文件夹类型');
-	}
-
-	const result = await dialog.showOpenDialog(mainWindow, {
-		title: `添加${type === 'music' ? '音乐' : type === 'video' ? '视频' : '图片'}文件夹`,
-		properties: ['openDirectory'],
-	});
-	if (result.canceled || !result.filePaths[0]) {
-		return { status: 'canceled', count: 0 };
-	}
-
-	const folderPath = result.filePaths[0];
-	const filePaths = await collectMediaFiles(folderPath, extensionMap[type]);
+const mediaExtensions = { music: musicFileType, video: videoFileTypeList, photo: imageTypeList };
+async function importSelectedPaths(type, filePaths) {
+	if (!filePaths.length) return 0;
 	let importedCount = 0;
 
 	if (type === 'music') {
 		const musicItems = await getMusicInfo(null, filePaths);
-		addMusicToLibrary(null, musicItems);
+		if (musicItems.length) addMusicToLibrary(null, musicItems);
 		importedCount = musicItems.length;
 	} else if (type === 'video') {
 		const processedPaths = await processVideoFilePaths(filePaths);
 		const videoItems = await getVideoInfo(null, processedPaths);
-		addVideoToLibrary(null, videoItems);
+		if (videoItems.length) addVideoToLibrary(null, videoItems);
 		importedCount = videoItems.length;
 	} else {
 		const photoItems = filePaths.map((filePath) => {
@@ -751,7 +518,7 @@ async function importMediaFolder(event, type) {
 				src: filePath,
 				title: path.basename(filePath, path.extname(filePath)),
 				size: stats.size,
-				modified: stats.mtime.toISOString(),
+				modified: stats.mtime.toISOString()
 			};
 		});
 		userConfig = upsertMediaRecords(userConfig, 'photo', photoItems, { markImported: true });
@@ -759,9 +526,42 @@ async function importMediaFolder(event, type) {
 		notifyLibraryUpdated('photo');
 		importedCount = photoItems.length;
 	}
-
-	rememberLibraryFolder(type, folderPath);
-	return { status: 'imported', count: importedCount };
+	return importedCount;
+}
+async function importMixedMedia(event, { type = 'all', folder = false, paths } = {}) {
+	if (type !== 'all' && !Object.hasOwn(mediaExtensions, type)) throw new TypeError('不支持的媒体类型');
+	const allowed = type === 'all' ? Object.keys(mediaExtensions) : [type];
+	const extensions = [...new Set(allowed.flatMap((t) => mediaExtensions[t]))];
+	let directory;
+	if (!Array.isArray(paths)) {
+		const pick = await dialog.showOpenDialog(mainWindow, {
+			properties: folder ? ['openDirectory'] : ['openFile', 'multiSelections'],
+			filters: [{ name: '本地媒体', extensions }]
+		});
+		if (pick.canceled) return { status: 'canceled', count: 0 };
+		directory = folder ? pick.filePaths[0] : null;
+		paths = directory ? await collectMediaFiles(directory, extensions) : pick.filePaths;
+	}
+	const batches = new Map(allowed.map((t) => [t, []]));
+	let selectedCount = 0;
+	for (const file of new Set(paths)) {
+		if (typeof file !== 'string' || !path.isAbsolute(file)) continue;
+		const ext = path.extname(file).slice(1).toLowerCase(),
+			kind = allowed.find((t) => mediaExtensions[t].includes(ext));
+		if (!kind) continue;
+		selectedCount++;
+		try { if ((await fs.promises.stat(file)).isFile()) batches.get(kind).push(file); }
+		catch (error) { console.warn('跳过无法访问的媒体', file, error.message); }
+	}
+	let count = 0;
+	for (const [kind, files] of batches) {
+		count += await importSelectedPaths(kind, files);
+		if (directory && files.length) rememberLibraryFolder(kind, directory);
+	}
+	return { status: 'imported', count, skipped: selectedCount - count };
+}
+function importMediaFolder(event, type) {
+	return importMixedMedia(event, { type, folder: true });
 }
 
 function collectHomeSummaryItems(summary) {
@@ -793,10 +593,20 @@ function getFavoritesHandler(event, options = {}) {
 	return hydrateSummariesWithThumbnails(getFavorites(userConfig, options || {}));
 }
 
+let activityTimer;
+function notifyActivityUpdated() {
+	if (activityTimer) return;
+	activityTimer = setTimeout(() => {
+		activityTimer = null;
+		if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('activity-updated');
+	}, 100);
+}
+
 function updatePlaybackProgressHandler(event, payload) {
 	try {
 		userConfig = updatePlaybackProgress(userConfig, payload);
 		persistUserConfig();
+		notifyActivityUpdated();
 		const record = findMediaRecord(userConfig, payload?.mediaId, payload?.type);
 		return { status: 'updated', media: record ? toMediaSummary(record) : null };
 	} catch (error) {
@@ -815,6 +625,7 @@ function recordMediaActivityHandler(event, payload) {
 			mediaId: payload?.mediaId || payload?.path,
 		});
 		persistUserConfig();
+		notifyActivityUpdated();
 		return { status: 'updated' };
 	} catch (error) {
 		return { status: 'error', code: 'MEDIA_NOT_FOUND', message: '未找到对应媒体' };
@@ -1027,7 +838,7 @@ async function saveEditedImage(event, payload) {
 
 const PLAYER_PREFERENCE_VALUES = {
 	music: {
-		playerEffect: new Set(['ImmersiveLyrics', 'VinylPlayer']),
+		playerEffect: new Set(['ImmersiveLyrics', 'VinylPlayer', 'Split']),
 		playMode: new Set(['shuffle', 'sequential play', 'single loop']),
 	},
 	video: {
@@ -1059,6 +870,7 @@ function listenEvent() {
 	ipcMain.handle('get-home-summary', getHomeSummaryHandler);
 	ipcMain.handle('search-library', searchLibraryHandler);
 	ipcMain.handle('import-media-folder', importMediaFolder);
+	ipcMain.handle('import-selected-media', importMixedMedia);
 	ipcMain.handle('get-recent-activity', getRecentActivityHandler);
 	ipcMain.handle('get-favorites', getFavoritesHandler);
 	ipcMain.handle('update-playback-progress', updatePlaybackProgressHandler);
@@ -1147,10 +959,8 @@ function listenEvent() {
 	})
 	// 处理图片幻灯片播放
 	ipcMain.handle('open-slide-show', (event, config) => {
-		updateUserConfig(null, {
-			attrName: ['photo.photoPlayCount', 'photo.photoLibrary.slideImagesCache'],
-			value: [clampPhotoPlayCount(config?.photoPlayCount), sanitizePhotoSelection(config?.imageList)],
-		});
+		const slides = sanitizePhotoSelection(config?.imageList);
+		slideSession = {slideImagesCache:slides, photoPlayCount:clampPhotoPlayCount(config?.photoPlayCount), firstImage:slides.find(x=>x.id===config?.firstImage||x.path===config?.firstImage)?.id};
 		openSlideShowWindow()
 		return { status: 'opened' };
 	})
@@ -1334,12 +1144,11 @@ async function transcodeVideo(inputPath, outputPath = getOutputPath(inputPath), 
 
 // 获取视频信息 ???
 async function getVideoInfo(event, filePaths) {
-	try {
-		const videoArr = [];
-
-		for (const filePath of filePaths) {
+	const videoArr = [];
+	for (const filePath of Array.isArray(filePaths) ? filePaths : []) {
+		try {
 			// 获取文件基本信息
-			const stats = fs.statSync(filePath);
+			const stats = await fs.promises.stat(filePath);
 			const fileName = path.basename(filePath);
 			
 			// 获取视频元数据：优先使用 fluent-ffmpeg 的 ffprobe，失败则直接调用二进制
@@ -1359,14 +1168,15 @@ async function getVideoInfo(event, filePaths) {
 				console.warn('fluent-ffmpeg ffprobe 调用失败，尝试直接调用 ffprobe 二进制:', ffprobeErr.message);
 				// 回退：直接调用 ffprobe 可执行文件
 				try {
-					const { execFileSync } = require('child_process');
+					const execProbe = require('util').promisify(require('child_process').execFile);
 					const ffprobeBin = ffprobePathResolved || ffprobeExport;
 
 					if (!ffprobeBin || !fs.existsSync(ffprobeBin)) {
 						throw new Error(`ffprobe 二进制不存在: ${ffprobeBin}`);
 					}
 					const args = ['-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', filePath];
-					const output = execFileSync(ffprobeBin, args, { 
+					const {stdout: output} = await execProbe(ffprobeBin, args, {
+						windowsHide: true,
 						encoding: 'utf8', 
 						maxBuffer: 10 * 1024 * 1024,
 						timeout: 30000 
@@ -1379,7 +1189,8 @@ async function getVideoInfo(event, filePaths) {
 				}
 			}
 			
-			const videoStream = metadata.streams.find(s => s.codec_type === 'video');
+			const videoStream = metadata.streams.find(s => s.codec_type === 'video' && !s.disposition?.attached_pic);
+			if (!videoStream) throw new Error('文件不含可播放的视频流');
 
 			const title = fileName;
 			// 获取视频流使用的编解码器，比如 h264、vp9。
@@ -1387,6 +1198,9 @@ async function getVideoInfo(event, filePaths) {
 			// 获取视频宽度和高度（分辨率）
 			const width = videoStream?.width || 0;
 			const height = videoStream?.height || 0;
+			const rate = value => { const [n,d] = String(value || '').split('/').map(Number); return d > 0 && n > 0 ? n/d : 0; };
+			const averageRate = rate(videoStream?.avg_frame_rate), nominalRate = rate(videoStream?.r_frame_rate);
+			const sourceFps = averageRate <= 240 && Math.abs(averageRate - nominalRate) < 0.02 ? averageRate : 0;
 			// 视频总时长
 			const duration = metadata.format.duration || 0;
 			// 视频比特率 代表视频质量/大小，单位是 bps
@@ -1400,6 +1214,7 @@ async function getVideoInfo(event, filePaths) {
 				path: filePath,
 				title,
 				codec,
+				sourceFps,
 				width,
 				height,
 				duration,
@@ -1410,14 +1225,11 @@ async function getVideoInfo(event, filePaths) {
 				filename: metadata.format.filename
 			};
 			videoArr.push(videoInfoObj);
+		} catch (error) {
+			console.warn('跳过无法读取的视频', filePath, error.message);
 		}
-		return videoArr;
-	} catch (error) {
-		console.error('=== 获取视频信息失败 ===');
-		console.error('错误消息:', error.message);
-		console.error('错误堆栈:', error.stack);
-		return [];
 	}
+	return videoArr;
 }
 
 // 添加视频到播放列表
@@ -1445,7 +1257,8 @@ function removeFromVideolist(event, videoId) {
  * @description 获取缓存的图片和播放次数配置
  * 
  */
-function getSlideImagesConfig() {
+function getSlideImagesConfig(event) {
+	if (slideSession && slideWindow && event?.sender === slideWindow.webContents) return slideSession;
 	let changed = false;
 	for (const record of userConfig.mediaLibrary?.records || []) {
 		if (record.type === 'photo') changed = updateMediaThumbnail(record) || changed;
@@ -1484,14 +1297,10 @@ function sanitizePhotoSelection(items) {
  */
 function openSlideShowWindow() {
 	if (slideWindow) {
+		slideWindow.webContents.reload();
 		slideWindow.focus()
 		return
 	}
-	let configParam = { 
-		attrName: ['photo.photoPlayCount', 'photo.photoLibrary.slideImagesCache'], 
-		value: [userConfig.photo?.photoPlayCount || 4, userConfig.photo?.photoLibrary?.slideImagesCache || []] 
-	}
-	updateUserConfig(null, configParam)
 
 	slideWindow = new BrowserWindow({
 		fullscreen: true,
@@ -1517,6 +1326,7 @@ function openSlideShowWindow() {
 	}
 
 	slideWindow.on('closed', () => {
+		slideSession = null;
 		slideWindow = null
 	})
 }

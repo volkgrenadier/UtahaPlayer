@@ -1,37 +1,46 @@
-@import '../../style/public.scss';
-
-@keyframes utaha-title-scroll {
-	from { transform: translateX(0); }
-	to { transform: translateX(var(--scroll-distance)); }
-}
-
 .ScrollTitle_container {
-	--scroll-distance: 0;
-	--scroll-duration: 1s;
-	min-width: 0;
-	overflow: hidden;
-	user-select: none;
-
-	.ScrollTitle_content {
-		display: flex;
-		align-items: center;
-		width: max-content;
-		min-width: 100%;
-		white-space: nowrap;
-	}
-
-	.ScrollTitle_content_scrolling,
-	.ScrollTitle_content_hoverScroll:hover {
-		animation: utaha-title-scroll var(--scroll-duration) linear 0s 1 forwards;
-	}
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  touch-action: manipulation;
+  user-select: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.ScrollTitle_container {
-		.ScrollTitle_content_scrolling,
-		.ScrollTitle_content_hoverScroll:hover {
-			animation: none;
-			transform: none;
-		}
-	}
+button.ScrollTitle_container {
+  cursor: copy;
+}
+button.ScrollTitle_container:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ScrollTitle_content {
+  display: block;
+  width: max-content;
+  max-width: none;
+  padding-inline: 1px;
+  white-space: pre;
+  pointer-events: none;
+}
+.ScrollTitle_container[data-reduced='true'] {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.focus-track .ScrollTitle_container[data-reduced='true'] .ScrollTitle_content {
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.layout-node.node-title .ScrollTitle_container:not([data-overflow='true']) .ScrollTitle_content {
+  margin-inline: auto;
 }

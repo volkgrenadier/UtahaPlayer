@@ -1,15 +1,12 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import PauseIcon from '@mui/icons-material/Pause';
-import PlayArrowIcon from '@mui/icons-material/PlayArrow';
-import SkipNextIcon from '@mui/icons-material/SkipNext';
-import SkipPreviousIcon from '@mui/icons-material/SkipPrevious';
-import VolumeOffIcon from '@mui/icons-material/VolumeOff';
-import VolumeUpIcon from '@mui/icons-material/VolumeUp';
+import Icon from '../../ui/atelier/Icon';
+import {KeyButton} from '../../ui/atelier/Controls';
+import ScrollTitle from '../MusicPlayer/ScrollTitle';
+import {artwork} from '../../ui/atelier/media';
+import {useRecordRotor} from '../../ui/atelier/recordMotion';
 import { useMusicPlayer } from '../../context/MusicPlayerContext';
-import { toFileUrl } from '../../utils/mediaUrl';
-import './MiniPlayer.scss';
+
 
 const AUTO_COLLAPSE_DELAY = 3000;
 // Keep the arrow visible until the panel has returned to the record.
@@ -20,36 +17,14 @@ const formatTime = (seconds) => {
     return Math.floor(seconds / 60) + ':' + Math.floor(seconds % 60).toString().padStart(2, '0');
 };
 
-const FloatingRecord = ({ track, isPlaying, onTogglePlay }) => {
-    const coverSource = toFileUrl(track?.coverUrl || track?.thumbnailUrl || '');
-    const [failedCover, setFailedCover] = useState(null);
-    const hasCover = Boolean(coverSource && failedCover !== coverSource);
-
-    useEffect(() => setFailedCover(null), [coverSource]);
-
-    return (
-        <button
-            type="button"
-            className={'GlobalMiniPlayer_recordButton' + (isPlaying ? ' is-playing' : '')}
-            onClick={onTogglePlay}
-            disabled={!track}
-            aria-label={isPlaying ? '暂停唱片播放' : '开始唱片播放'}
-            title={track?.title || '尚未选择音乐'}
-        >
-            <span className="GlobalMiniPlayer_record" aria-hidden="true" data-testid="floating-vinyl-record">
-                <span className={'GlobalMiniPlayer_recordLabel' + (hasCover ? ' has-cover' : '')}>
-                    {hasCover
-                        ? <img src={coverSource} alt="" draggable={false} data-testid="floating-vinyl-cover" onError={() => setFailedCover(coverSource)} />
-                        : <span className="GlobalMiniPlayer_monogram">U</span>}
-                </span>
-                <span className="GlobalMiniPlayer_spindle" />
-            </span>
-            <span className="GlobalMiniPlayer_recordAction" aria-hidden="true">
-                {isPlaying ? <PauseIcon /> : <PlayArrowIcon />}
-            </span>
-        </button>
-    );
-};
+const FloatingRecord = ({track,isPlaying,onTogglePlay}) => {
+    const rotor=useRecordRotor()
+    const [failed,setFailed]=useState('')
+    const src=artwork(track)
+    return <button type="button" className="mini-disc-btn" onClick={onTogglePlay} disabled={!track} aria-label={isPlaying?'暂停唱片播放':'开始唱片播放'} title={track?.title||'尚未选择音乐'}>
+        <span ref={rotor} className="mini-disc-rotor" data-testid="floating-vinyl-record"><span className="mini-disc-art">{src===failed?<span>U</span>:<img src={src} alt="" data-testid="floating-vinyl-cover" onError={()=>setFailed(src)}/>}</span></span>
+        <i className="mini-disc-pin" aria-hidden="true"/><span className="mini-disc-play-overlay"><Icon name={isPlaying?'pause':'play'} size={18}/></span></button>
+}
 
 const MiniPlayer = () => {
     const navigate = useNavigate();
@@ -64,6 +39,7 @@ const MiniPlayer = () => {
     const [isTouchInput, setIsTouchInput] = useState(false);
     const panelRef = useRef(null);
     const toggleRef = useRef(null);
+    const returnFocus=useRef(false), focusPanel=useRef(false);
     const expandedRef = useRef(false);
     const collapseTimerRef = useRef(null);
     const motionTimerRef = useRef(null);
@@ -81,6 +57,7 @@ const MiniPlayer = () => {
         clearCollapseTimer();
         if (restoreFocus || panelRef.current?.contains(document.activeElement)) {
             // Move focus before the panel becomes inert, including mouse-focused sliders.
+            returnFocus.current=true;
             toggleRef.current?.focus({ preventScroll: true });
         }
         if (!expandedRef.current) return;
@@ -94,6 +71,10 @@ const MiniPlayer = () => {
         }
     }, [clearCollapseTimer]);
 
+    useLayoutEffect(()=>{
+        if(isExpanded && focusPanel.current){focusPanel.current=false;panelRef.current?.querySelector('.mini-room-link:not(:disabled)')?.focus({preventScroll:true})}
+        if(!isExpanded && !isCollapsing && returnFocus.current){returnFocus.current=false;toggleRef.current?.focus({preventScroll:true})}
+    },[isExpanded,isCollapsing])
     const scheduleCollapse = useCallback(() => {
         clearCollapseTimer();
         if (expandedRef.current && !pointerInsideRef.current && !keyboardFocusRef.current && !activeSliderRef.current) {
@@ -143,6 +124,7 @@ const MiniPlayer = () => {
         } else {
             window.clearTimeout(motionTimerRef.current);
             setIsCollapsing(false);
+            focusPanel.current=keyboardInputRef.current && document.activeElement===toggleRef.current;
             expandedRef.current = true;
             setIsExpanded(true);
             scheduleCollapse();
@@ -167,7 +149,7 @@ const MiniPlayer = () => {
 
     return (
         <section
-            className={'GlobalMiniPlayer' + (isExpanded ? ' is-expanded' : '') + (isCollapsing ? ' is-collapsing' : '') + (isTouchInput ? ' has-touch-input' : '')}
+            data-expanded={isExpanded||isCollapsing} className={'mini-vinyl-dock GlobalMiniPlayer' + (isExpanded ? ' is-expanded' : '') + (isCollapsing ? ' is-collapsing' : '') + (isTouchInput ? ' has-touch-input' : '')}
             aria-label="全局音乐播放器"
             onPointerEnter={(event) => {
                 if (event.pointerType === 'touch') return;
@@ -198,78 +180,14 @@ const MiniPlayer = () => {
             }}
             onKeyDownCapture={handleKeyDown}
         >
-            <FloatingRecord track={currentMusic} isPlaying={isPlaying} onTogglePlay={togglePlay} />
-            <button
-                ref={toggleRef}
-                type="button"
-                className="GlobalMiniPlayer_toggle"
-                onClick={toggleExpanded}
-                aria-label={isExpanded ? '收起播放器' : '展开播放器'}
-                aria-expanded={isExpanded}
-                aria-controls={panelId}
-            >
-                <span className="GlobalMiniPlayer_toggleFace" aria-hidden="true">
-                    <span className="GlobalMiniPlayer_toggleSurface"><ChevronRightIcon /></span>
-                </span>
-            </button>
-            <div className="GlobalMiniPlayer_panelViewport">
-                <div
-                    ref={panelRef}
-                    id={panelId}
-                    className="GlobalMiniPlayer_panel"
-                    role="group"
-                    aria-label="播放控制"
-                    aria-hidden={!isExpanded}
-                    inert={!isExpanded}
-                >
-                    <div className="GlobalMiniPlayer_topRow">
-                        <button
-                            type="button"
-                            className="GlobalMiniPlayer_meta"
-                            onClick={() => navigate('/music')}
-                            disabled={controlsDisabled}
-                            aria-label="在音乐页查看当前歌曲"
-                        >
-                            <strong title={currentMusic?.title || ''}>{currentMusic?.title || '尚未选择音乐'}</strong>
-                            <span title={currentMusic?.artist || ''}>{currentMusic?.artist || '未知艺术家'}</span>
-                        </button>
-                        <div className="GlobalMiniPlayer_buttons">
-                            <button type="button" onClick={playPrevious} disabled={controlsDisabled} aria-label="上一首"><SkipPreviousIcon /></button>
-                            <button type="button" className="GlobalMiniPlayer_play" onClick={togglePlay} disabled={controlsDisabled} aria-label={isPlaying ? '暂停' : '播放'}>
-                                {isPlaying ? <PauseIcon /> : <PlayArrowIcon />}
-                            </button>
-                            <button type="button" onClick={playNext} disabled={controlsDisabled} aria-label="下一首"><SkipNextIcon /></button>
-                        </div>
-                    </div>
-                    <div className="GlobalMiniPlayer_bottomRow">
-                        <div className="GlobalMiniPlayer_progressRow">
-                            <span>{formatTime(currentTime)}</span>
-                            <input
-                                type="range" min="0" max="100" step="0.1" value={safeProgress}
-                                onChange={(event) => seekToProgress(event.target.value)}
-                                disabled={controlsDisabled || !Number.isFinite(totalTime) || totalTime <= 0}
-                                aria-label="音乐播放进度"
-                                aria-valuetext={formatTime(currentTime) + ' / ' + formatTime(totalTime)}
-                                style={{ '--mini-range': safeProgress + '%' }}
-                            />
-                            <span>{formatTime(totalTime)}</span>
-                        </div>
-                        <div className="GlobalMiniPlayer_volume">
-                            <button type="button" onClick={toggleMute} disabled={controlsDisabled} aria-label={isMuted ? '取消静音' : '静音'}>
-                                {isMuted || safeVolume === 0 ? <VolumeOffIcon /> : <VolumeUpIcon />}
-                            </button>
-                            <input
-                                type="range" min="0" max="100" value={safeVolume} data-control="volume"
-                                onChange={(event) => applyVolume(event.target.value)}
-                                onKeyUp={(event) => applyVolume(event.currentTarget.value, { persist: true })}
-                                disabled={controlsDisabled}
-                                aria-label="音乐音量"
-                                aria-valuetext={safeVolume + '%'}
-                                style={{ '--mini-range': safeVolume + '%' }}
-                            />
-                        </div>
-                    </div>
-                </div>
+<div className="mini-hover-zone"><FloatingRecord track={currentMusic} isPlaying={isPlaying} onTogglePlay={togglePlay}/>
+                <button ref={toggleRef} type="button" className="mini-expand-ear" onClick={toggleExpanded} aria-label={isExpanded?'收起播放器':'展开播放器'} aria-expanded={isExpanded} aria-controls={panelId}><Icon name="right" size={15}/></button></div>
+            <div ref={panelRef} id={panelId} className="pocket-controls" hidden={!isExpanded&&!isCollapsing} role="group" aria-label="播放控制" aria-hidden={!isExpanded} inert={!isExpanded}>
+              <div className="pocket-meta"><ScrollTitle title={currentMusic?.title||'尚未选择音乐'} copyable={hasTrack} disabled={controlsDisabled}/><button className="mini-room-link" onClick={()=>navigate('/music')} disabled={controlsDisabled} aria-label="在音乐页查看当前歌曲"><small>{currentMusic?.artist||'未知艺术家'}</small><Icon name="arrow" size={13}/></button></div>
+              <div className="pocket-keys"><KeyButton icon="prev" label="上一首" disabled={controlsDisabled} onClick={playPrevious}/><KeyButton icon={isPlaying?'pause':'play'} label={isPlaying?'暂停':'播放'} disabled={controlsDisabled} onClick={togglePlay}/><KeyButton icon="next" label="下一首" disabled={controlsDisabled} onClick={playNext}/></div>
+              <div className="pocket-times"><time>{formatTime(currentTime)}</time><input type="range" min="0" max="100" step=".1" value={safeProgress} aria-label="音乐播放进度" disabled={controlsDisabled||!totalTime} onChange={e=>seekToProgress(e.target.value)} style={{'--fill':`${safeProgress}%`}}/><time>{formatTime(totalTime)}</time></div>
+              <div className="mini-volume"><KeyButton icon={isMuted?'mute':'vol'} label={isMuted?'取消静音':'静音'} disabled={controlsDisabled} onClick={toggleMute}/><input type="range" min="0" max="100" data-control="volume" value={safeVolume} aria-label="音乐音量" disabled={controlsDisabled} onChange={e=>applyVolume(e.target.value)} onKeyUp={e=>applyVolume(e.currentTarget.value,{persist:true})} style={{'--fill':`${safeVolume}%`}}/></div>
+              <KeyButton icon="focus" kind="icon-btn pocket-focus" label="进入沉浸播放" disabled={controlsDisabled} onClick={()=>navigate('/music/focus')}/><KeyButton icon="left" label="收起控制栏" disabled={!isExpanded} onClick={()=>collapse(true)}/>
             </div>
         </section>
     );

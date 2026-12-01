@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Utaha Player</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23100d16'/%3E%3Cpath d='M42 6h10v29l-5-4-5 4V6Z' fill='%23c8324b'/%3E%3Cpath d='M18 19v16c0 7.2 4.6 11.5 11.5 11.5S41 42.2 41 35V24' fill='none' stroke='%23f4f0f6' stroke-width='3.8' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="workspaces.css" />
+    <link rel="stylesheet" href="media.css" />
+    <link rel="stylesheet" href="focus.css" />
+    <script defer src="assets/art.js"></script>
+    <script defer src="assets/clips.js"></script>
+    <script defer src="library.js"></script>
+    <script defer src="players.js"></script>
+    <script defer src="workshop.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <a href="#workspace" class="skip-link" id="skip">跳到工作区</a>
+
+    <div id="shell" data-maximized="false" data-pinned="false">
+      <header class="window-titlebar" id="titlebar" aria-label="应用窗口标题栏">
+        <div class="titlebar-left">
+          <button
+            type="button"
+            class="icon-btn mobile-menu-btn"
+            id="mobile-nav-trigger"
+            data-do="mobile-menu"
+            aria-label="打开导航侧栏"
+          >
+            <span data-icon="list"></span>
+          </button>
+          <a class="brand" href="#/" aria-label="Utaha Player 书房">
+            <span class="brand-ribbon" aria-hidden="true"></span>
+            <span class="brand-wordmark">Utaha</span>
+          </a>
+          <div class="history-controls" role="group" aria-label="历史导航">
+            <button type="button" class="titlebar-icon" data-do="nav-back" aria-label="后退" title="后退">
+              <span data-icon="left"></span>
+            </button>
+            <button type="button" class="titlebar-icon" data-do="nav-forward" aria-label="前进" title="前进">
+              <span data-icon="right"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="titlebar-center" id="titlebar-drag">
+          <button type="button" class="command-trigger" data-do="search" aria-label="全局搜索媒体 (Ctrl+K)">
+            <span class="command-trigger-main">
+              <span data-icon="search"></span>
+              <span>搜索曲目、视频、画册…</span>
+            </span>
+            <span class="command-shortcut" aria-hidden="true">Ctrl+K</span>
+          </button>
+        </div>
+
+        <div class="titlebar-right">
+          <div class="seg theme-seg" role="group" aria-label="主题切换">
+            <button type="button" id="theme-dark-btn" data-do="theme" data-id="dark" aria-pressed="true">夜想</button>
+            <button type="button" id="theme-light-btn" data-do="theme" data-id="light" aria-pressed="false">朝雾</button>
+          </div>
+
+          <div class="window-controls" role="group" aria-label="窗口控制">
+            <button
+              type="button"
+              class="win-btn"
+              id="win-pin-btn"
+              data-do="win-pin"
+              aria-pressed="false"
+              aria-label="窗口置顶"
+              title="窗口置顶"
+            >
+              <span data-icon="pin"></span>
+            </button>
+            <button type="button" class="win-btn" data-do="win-min" aria-label="最小化窗口" title="最小化">
+              <span data-icon="minimize"></span>
+            </button>
+            <button
+              type="button"
+              class="win-btn"
+              id="win-max-btn"
+              data-do="win-max"
+              aria-label="最大化窗口"
+              title="最大化"
+            >
+              <span data-icon="maximize"></span>
+            </button>
+            <button
+              type="button"
+              class="win-btn win-close"
+              data-do="win-close"
+              aria-label="关闭窗口"
+              title="关闭"
+            >
+              <span data-icon="x"></span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <aside class="app-sidebar" id="sidebar" aria-label="主导航侧栏">
+        <nav id="navigation" class="sidebar-nav" aria-label="媒体库导航"></nav>
+        <div class="sidebar-footer" id="sidebar-footer"></div>
+      </aside>
+
+      <main id="workspace" tabindex="-1">
+        <div class="page" id="page"></div>
+      </main>
+
+      <div id="mini" aria-live="polite"></div>
+    </div>
+
+    <dialog id="overlay" aria-labelledby="dialog-title">
+      <div id="dialog-content"></div>
+    </dialog>
+    <div id="notice" role="status" aria-live="polite" aria-atomic="true"></div>
+    <input id="media-files" type="file" multiple hidden />
+    <input id="media-folder" type="file" webkitdirectory multiple hidden />
+    <input id="json-file" type="file" accept=".json,application/json" hidden />
+    <input id="lyrics-file" type="file" accept=".lrc,.txt,text/plain" hidden />
+    <audio id="audio" preload="metadata"></audio>
+    <noscript>启用 JavaScript 即可体验 Utaha Player 桌面端交互设计稿。</noscript>
+  </body>
+</html>

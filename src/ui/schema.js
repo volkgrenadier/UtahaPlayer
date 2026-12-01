@@ -26,8 +26,8 @@ const COMMANDS = [
 ];
 const SHORTCUT_DEFAULTS = Object.fromEntries(COMMANDS.map(c => [c.id, c.key]));
 const DEFAULTS = {
-    version: 1, theme: 'light', compact: false, reduceMotion: false, closeAction: 'close',
-    rememberVideo: true, seekSeconds: 10, stepFps: 25, screenshotFormat: 'png',
+    version: 1, theme: 'dark', compact: false, reduceMotion: false, closeAction: 'close',
+    tempo: 76, metronomeIdle: true, rememberVideo: true, seekSeconds: 10, stepFps: 25, screenshotFormat: 'png',
     filenameMode: 'title-time', layoutFit: 'adaptive', activeLayout: '', layouts: [],
     shortcuts: SHORTCUT_DEFAULTS,
 };
@@ -80,12 +80,12 @@ function validatePreferences(input) {
     if (!plain(input)) throw new TypeError('设置文件格式错误');
     if (input.version !== undefined && input.version !== 1) throw new TypeError('设置版本不受支持');
     const p = { ...DEFAULTS };
-    const choices = { theme: ['light','dark','system'], closeAction: ['close','minimize'], screenshotFormat: ['png','jpeg'], filenameMode: ['title-time','time'], layoutFit: ['adaptive','contain'] };
+    const choices = { tempo:[66,76,108], theme: ['light','dark','system'], closeAction: ['close','minimize'], screenshotFormat: ['png','jpeg'], filenameMode: ['title-time','time'], layoutFit: ['adaptive','contain'] };
     for (const [key, values] of Object.entries(choices)) if (key in input) {
         if (!values.includes(input[key])) throw new TypeError(`无效设置：${key}`);
         p[key] = input[key];
     }
-    for (const key of ['compact','reduceMotion','rememberVideo']) if (key in input) {
+    for (const key of ['compact','reduceMotion','rememberVideo','metronomeIdle']) if (key in input) {
         if (typeof input[key] !== 'boolean') throw new TypeError(`无效设置：${key}`);
         p[key] = input[key];
     }
@@ -112,5 +112,7 @@ function keyFromEvent(e) {
 }
 function isEditable(target) { return Boolean(target?.closest?.('input,textarea,select,[contenteditable="true"],[role="textbox"]')); }
 function formatKey(key) { return key.replace(/Key/g,'').replace(/Digit/g,'').replace('Space','空格').replace('Comma',',').replace('Period','.').replace('ArrowLeft','←').replace('ArrowRight','→').replace('ArrowUp','↑').replace('ArrowDown','↓').replace(/\+/g,' + ') || '未设置'; }
+// Control characters are invalid in native export filenames.
+// eslint-disable-next-line no-control-regex
 function safeName(name) { return String(name || 'Utaha').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/g,'').slice(0,100) || 'Utaha'; }
 module.exports = { DEFAULTS, COMMANDS, SHORTCUT_DEFAULTS, NODE_TYPES, clamp, validatePreferences, patchPreferences, validateShortcuts, validateLayout, normalizeNode, keyFromEvent, formatKey, isEditable, scopesOverlap, safeName };
