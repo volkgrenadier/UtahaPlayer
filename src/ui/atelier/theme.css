@@ -253,16 +253,14 @@ textarea:focus-visible,
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   flex: none;
 }
 
-.brand-ribbon {
-  width: 8px;
-  height: 19px;
-  background: var(--accent);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-  box-shadow: inset 1.2px 0 0 var(--ribbon-edge), inset -1.2px 0 0 var(--ribbon-edge);
+.brand-mark {
+  width: 26px;
+  height: 26px;
+  flex: none;
 }
 
 .brand-wordmark {

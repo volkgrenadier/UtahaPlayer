@@ -19,7 +19,7 @@ export default function Header() {
           <Icon name="list" />
         </button>
         <Link className="brand" to="/" draggable={false} aria-label="Utaha Player 书房">
-          <span className="brand-ribbon" />
+          <img className="brand-mark" src={`${process.env.PUBLIC_URL}/utaha-mark.svg`} alt="" draggable={false} />
           <span className="brand-wordmark">Utaha</span>
         </Link>
         <div className="history-controls" role="group" aria-label="历史导航">

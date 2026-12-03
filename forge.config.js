@@ -1,8 +1,13 @@
 const { FusesPlugin } = require('@electron-forge/plugin-fuses');
 const { FuseV1Options, FuseVersion } = require('@electron/fuses');
+const path = require('node:path');
+
+const nativeIcon = path.join(__dirname, 'public', 'favicon');
+const linuxIcon = path.join(__dirname, 'public', 'utaha-icon.png');
 
 module.exports = {
   packagerConfig: {
+    icon: nativeIcon,
     // fluent-ffmpeg starts these binaries as native processes.
     asar: { unpack: '**/node_modules/{ffmpeg-static,ffprobe-static}/**' },
     prune: true,
@@ -17,7 +22,10 @@ module.exports = {
   makers: [
     {
       name: '@electron-forge/maker-squirrel',
-      config: {},
+      config: {
+        setupIcon: `${nativeIcon}.ico`,
+        iconUrl: 'https://raw.githubusercontent.com/volkgrenadier/UtahaPlayer/utaha/public/favicon.ico',
+      },
     },
     {
       name: '@electron-forge/maker-zip',
@@ -25,11 +33,11 @@ module.exports = {
     },
     {
       name: '@electron-forge/maker-deb',
-      config: {},
+      config: { options: { icon: linuxIcon } },
     },
     {
       name: '@electron-forge/maker-rpm',
-      config: {},
+      config: { options: { icon: linuxIcon } },
     },
   ],
   plugins: [

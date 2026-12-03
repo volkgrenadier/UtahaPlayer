@@ -1,5 +1,7 @@
 # Utaha Player
 
+<img src="docs/design/utaha-player/brand/utaha-player-lockup.svg" alt="Utaha Player" width="280">
+
 ## 介绍
 
 Utaha Player
@@ -12,9 +14,9 @@ Utaha Player
 
 ## 获取 v2.0.0
 
-**[下载 v2.0.0 源码 ZIP](https://github.com/volkgrenadier/UtahaPlayer/archive/refs/tags/V2.0.0.zip)** · [从源码启动](#从源码启动)
+**[下载 Windows x64（安装版 / 便携版）](https://github.com/volkgrenadier/UtahaPlayer/releases/tag/V2.0.0)** · **[下载 v2.0.0 源码 ZIP](https://github.com/volkgrenadier/UtahaPlayer/archive/refs/tags/V2.0.0.zip)** · [从源码启动](#从源码启动)
 
-GitHub 已公开 `V2.0.0` 标签，这一版的 Windows 安装包暂未作为 Release 附件发布。如果你已拿到 `Utaha Player-2.0.0 Setup.exe`，在 64 位 Windows 上双击安装，完成后打开 **Utaha Player**。
+在 64 位 Windows 上，安装版下载后双击 Setup；便携版请先完整解压，再打开其中的 `Utaha Player.exe`。
 
 ## 从书房开始
 

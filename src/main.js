@@ -10,6 +10,7 @@ const { needsTranscoding, getOutputPath } = require("./config/videoConfig.js");
 const { imageTypeList } = require('./config/photoConfig.js');
 const { createMainWindowOptions } = require('./main/windowOptions.js');
 const { collectMediaFiles } = require('./main/mediaImportHelpers.js');
+const windowIconPath = path.join(__dirname, app.isPackaged ? '../build' : '../public', 'utaha-icon.png');
 
 const ffmpeg = require('fluent-ffmpeg');
 const ffprobeStatic = require('ffprobe-static');
@@ -1304,6 +1305,7 @@ function openSlideShowWindow() {
 
 	slideWindow = new BrowserWindow({
 		fullscreen: true,
+		icon: windowIconPath,
 		backgroundColor: '#000000',
 		autoHideMenuBar: true,
 		webPreferences: {
@@ -1338,7 +1340,7 @@ function createWindow() {   //  创建窗口
 		isPackaged: app.isPackaged,
 		preloadPath: path.join(__dirname, 'config/preload.js'),
 	});
-	mainWindow = new BrowserWindow(windowOptions);
+	mainWindow = new BrowserWindow({ ...windowOptions, icon: windowIconPath });
 	if (process.platform === 'win32' && typeof mainWindow.setBackgroundMaterial === 'function') {
 		try {
 			mainWindow.setBackgroundMaterial('mica');
