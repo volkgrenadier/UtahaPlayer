@@ -203,6 +203,13 @@ export const createBrowserMediaFeatures = ({
         for(const [t,items] of grouped)if(items.length){addRecords(t,items);count+=items.length}
         return {status:'imported',count}
     }
+    function activityPage(rows, { type, query = '', offset = 0, limit = 60 } = {}) {
+        const term = query.trim().toLocaleLowerCase()
+        return rows.filter(row => (!type || type === 'all' || type === row.type) &&
+            [row.title, row.artist, row.album].join(' ').toLocaleLowerCase().includes(term)
+        ).slice(offset, offset + limit).map(copyRecord)
+    }
+
     const sortedRecords = () => Object.values(records)
         .flatMap((collection) => [...collection.values()])
         .sort((left, right) => recordTimestamp(right) - recordTimestamp(left))
@@ -215,6 +222,7 @@ export const createBrowserMediaFeatures = ({
         ))
         const continueItems = recentItems.filter((record) => (
             Number(record.playback?.positionMs) > 0 && !record.playback?.completed
+            && (!record.playback.durationMs || record.playback.positionMs < record.playback.durationMs)
         ))
         return {
             counts: {
@@ -315,11 +323,8 @@ export const createBrowserMediaFeatures = ({
             }
             return { status: 'updated' }
         },
-        getRecentActivity: async ({ limit = 60 } = {}) => sortedRecords().filter(r=>r.recentAt).slice(0, limit).map(copyRecord),
-        getFavorites: async ({ limit = 60 } = {}) => sortedRecords()
-            .filter((record) => record.favorite)
-            .slice(0, limit)
-            .map(copyRecord),
+        getRecentActivity: async (options) => activityPage(sortedRecords().filter(r => r.recentAt), options),
+        getFavorites: async (options) => activityPage(sortedRecords().filter(r => r.favorite), options),
         recordMediaActivity: async (payload) => {
             const record = findRecord(payload || {})
             if (record) { record.recentAt = now(); emit('activity-updated', {type:record.type}) }
@@ -332,7 +337,7 @@ export const createBrowserMediaFeatures = ({
             record.playback = {
                 positionMs,
                 durationMs,
-                completed: durationMs > 0 && (positionMs / durationMs >= 0.9 || durationMs - positionMs < 30_000),
+                completed: record.type === 'video' && durationMs > 0 && (positionMs / durationMs > 0.9 || durationMs - positionMs < 30_000),
             }
             record.recentAt = now()
             emit('activity-updated', {type:record.type})

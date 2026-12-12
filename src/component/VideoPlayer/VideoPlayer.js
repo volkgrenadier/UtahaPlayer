@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { useLocation } from 'react-router-dom'
 import { MAXVOLUME } from '../../config/reactConfig'
 import { useMusicPlayer } from '../../context/MusicPlayerContext'
-import { useRoomQueueBounds } from '../../ui/atelier/useRoomQueueBounds'
+import { useRoomQueue, useRoomQueueBounds } from '../../ui/atelier/useRoomQueueBounds'
 import { useUI } from '../../ui/UIContext'
 import { FramePicker, Art, Button, Empty, Favorite, KeyButton, Range } from '../../ui/atelier/Controls'
 import { durationOf, mediaKey, mediaTime, mediaTitle, positionOf } from '../../ui/atelier/media'
 import { findRequestedMedia } from '../../utils/mediaSelection'
 import { toFileUrl } from '../../utils/mediaUrl'
+import { formatVideoTime } from '../../ui/videoCapture'
 
 const modes = [
   ['sequential', '顺序播放'],
@@ -58,7 +59,6 @@ export default function VideoPlayer({ review, commands }) {
     location = useLocation()
   const { notify } = ui
   const stage = useRef(null)
-  useRoomQueueBounds(stage)
   const positions = useRef(new Map()),
     engaged = useRef(false),
     restoring = useRef(false)
@@ -73,7 +73,7 @@ export default function VideoPlayer({ review, commands }) {
     [playing, setPlaying] = useState(false),
     [pos, setPos] = useState(0),
     [duration, setDuration] = useState(0)
-  const [queue, setQueue] = useState(false),
+  const [queue, setQueue, queueChosen] = useRoomQueue(false),
     [manage, setManage] = useState(false),
     [fill, setFill] = useState(false),
     [speed, setSpeed] = useState(1)
@@ -81,6 +81,7 @@ export default function VideoPlayer({ review, commands }) {
     [mode, setMode] = useState('sequential'),
     [error, setError] = useState(''),
     [size, setSize] = useState('')
+  useRoomQueueBounds(stage, queueChosen, queue)
   const lastVolume = useRef(25),
     changedVolume = useRef(false),
     ready = useRef(false)
@@ -251,7 +252,7 @@ export default function VideoPlayer({ review, commands }) {
     volumeUp: () => updateVolume(volume + 5),
     volumeDown: () => updateVolume(volume - 5),
     mute,
-    queue: () => setQueue((v) => !v)
+    queue: () => setQueue(!queue)
   }
   const onMetadata = (e) => {
     const v = e.currentTarget
@@ -384,45 +385,41 @@ export default function VideoPlayer({ review, commands }) {
                   [-1, '上一帧'],
                   [1, '下一帧']
                 ].map(([d, label]) => (
-                  <Button key={d} kind="" disabled={dis} onClick={() => review.run(() => review.step(d))}>
-                    {label}
-                  </Button>
+                  <KeyButton key={d} label={label} icon={d < 0 ? 'framePrev' : 'frameNext'}
+                    disabled={dis} onClick={() => review.run(() => review.step(d))} />
                 ))}
-                <Button
-                  kind=""
+                <KeyButton
+                  icon="repeat"
+                  label={review.loop ? '关闭区间循环' : '区间循环'}
                   disabled={dis}
                   aria-pressed={review.loop}
                   onClick={() =>
                     review.a === null || review.b === null ? review.open() : review.run(review.toggleLoop)
                   }
-                >
-                  {review.loop ? '循环中' : '区间循环'}
-                </Button>
-                <Button kind="" onClick={review.open}>
-                  审片面板
-                </Button>
+                />
+                <Button kind="" icon="sliders" onClick={review.open}>审片面板</Button>
               </div>
               <Favorite item={item} type="video" />
               <KeyButton
                 icon="list"
                 kind="icon-btn queue-trigger"
                 label="放映目录"
+                aria-controls="video-queue"
                 aria-expanded={queue}
                 onClick={() => setQueue(!queue)}
               />
-              <Button
+              <KeyButton
                 icon="camera"
-                kind="btn primary"
+                label="截取当前帧"
+                kind="btn frame-capture icon-btn"
                 disabled={dis}
                 onClick={() => review.run(() => review.capture())}
-              >
-                截取当前帧
-              </Button>
+              />
             </div>
           </div>
           <div className="transport">
             <div className="transport-slider">
-              <time>{mediaTime(pos)}</time>
+              <time data-pos="">{playing ? mediaTime(pos) : formatVideoTime(pos).replace(/^00:0?/, '')}</time>
               <span className="video-seek">
                 <Range
                   label="视频播放进度"
@@ -457,12 +454,12 @@ export default function VideoPlayer({ review, commands }) {
               </div>
               <div className="transport-main">
                 <Button
-                  kind="icon-btn"
+                  kind="interval-control"
                   disabled={dis}
                   label="快退"
                   onClick={() => seek(pos - ui.preferences.seekSeconds)}
                 >
-                  −{ui.preferences.seekSeconds}
+                  −{ui.preferences.seekSeconds}s
                 </Button>
                 <KeyButton
                   kind="icon-btn play-circle"
@@ -472,12 +469,12 @@ export default function VideoPlayer({ review, commands }) {
                   onClick={() => (playing ? el.current.pause() : play())}
                 />
                 <Button
-                  kind="icon-btn"
+                  kind="interval-control"
                   disabled={dis}
                   label="快进"
                   onClick={() => seek(pos + ui.preferences.seekSeconds)}
                 >
-                  +{ui.preferences.seekSeconds}
+                  +{ui.preferences.seekSeconds}s
                 </Button>
               </div>
               <div className="transport-right">

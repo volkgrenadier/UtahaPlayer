@@ -28,16 +28,6 @@ function printSize(item) {
   if (size && size.source === picture(item)) return size;
 }
 
-function printStyle(ratio) {
-  return `--print-ratio:${ratio};--print-weight:${clamp(ratio, 0.55, 3.2)}`;
-}
-
-function openingStyle(ratios) {
-  const [lead, ...facing] = ratios.map((r) => clamp(r, 0.55, 3.2));
-  const side = facing.length ? 1 / facing.reduce((height, ratio) => height + 1 / ratio, 0) : 0;
-  return `--lead-track:${lead}fr;--side-track:${side}fr;--spread-ratio:${lead + side}`;
-}
-
 function sizePrint(image, item) {
   const width = image.naturalWidth,
     height = image.naturalHeight;
@@ -57,16 +47,8 @@ document.addEventListener(
     const item = byId(print.dataset.print),
       size = item && sizePrint(image, item);
     if (!size) return;
-    print.style.cssText = printStyle(size.ratio);
     const dimensions = print.querySelector(".print-dimensions");
-    if (dimensions) dimensions.textContent = `${size.width} x ${size.height}`;
-    const spread = print.closest(".archive-opening");
-    if (spread) {
-      const ratios = [...spread.querySelectorAll("[data-print]")].map(
-        (card) => printSize(byId(card.dataset.print))?.ratio || 1.5,
-      );
-      spread.style.cssText = openingStyle(ratios);
-    }
+    if (dimensions) dimensions.textContent = `${size.width} × ${size.height}`;
   },
   true,
 );
@@ -77,25 +59,18 @@ function photoCard(item, kind) {
     title = esc(item.title),
     artist = esc(item.artist || typeLabel.photo);
   const dimensions = `<span class="print-dimensions">${size ? `${size.width} x ${size.height}` : ""}</span>`;
-  const attrs = `data-print="${id}" style="${printStyle(size?.ratio || 1.5)}"`;
+  const attrs = `data-print="${id}"`;
   if (kind === "list")
     return `<div class="media-row print-row" ${attrs}><button type="button" class="row-main" data-do="open" data-id="${id}" title="${title}">${cover(item, "small-cover")}<span class="row-text"><strong>${title}</strong><small>${artist}</small></span>${dimensions}</button>${favButton(item)}</div>`;
   const detail = `<small class="print-detail"><span>${artist}</span>${dimensions}</small>`;
-  return `<article class="gallery-card archive-print print-${kind}" ${attrs}><button type="button" class="gallery-open" data-do="open" data-id="${id}" aria-label="检视 ${title}" title="${title}">
+  return `<article class="gallery-card archive-print" ${attrs}><button type="button" class="gallery-open" data-do="open" data-id="${id}" aria-label="检视 ${title}" title="${title}">
     ${cover(item)}<span class="print-caption"><strong>${title}</strong>${detail}</span></button>${favButton(item)}</article>`;
 }
 
 function photoSpread(visible) {
-  const first = visible.slice(0, 3),
-    rest = visible.slice(first.length);
-  const facing = first
-    .slice(1)
-    .map((item) => photoCard(item, "facing"))
-    .join("");
-  const widths = openingStyle(first.map((item) => printSize(item)?.ratio || 1.5));
-  return `<div class="gallery archive-gallery"><div class="archive-opening" data-count="${first.length}" style="${widths}">
-    ${photoCard(first[0], "lead")}${facing ? `<div class="archive-facing">${facing}</div>` : ""}</div>
-    ${rest.length ? `<div class="archive-continuation">${rest.map((item) => photoCard(item, "small")).join("")}</div>` : ""}</div>`;
+  return `<div class="gallery archive-gallery" data-count="${visible.length}">
+    ${visible.map(item => photoCard(item, "print")).join("")}
+  </div>`;
 }
 
 function galleryItems(scope = photoUI.filter) {
@@ -144,7 +119,7 @@ function libraryPhotos() {
     prints = list
       ? `<div class="print-list archive-list">${visible.map((item) => photoCard(item, "list")).join("")}</div>`
       : photoSpread(visible);
-  return `<header class="archive-mast"><h1>图片画册</h1>${filterSeg}
+  return `<header class="archive-mast"><h1>画册</h1>${filterSeg}
   <div class="seg archive-layout" role="group" aria-label="版式切换">${ib("photo-layout", "展陈画版", "grid", "grid", { pressed: !list })}${ib("photo-layout", "目录列表", "list", "list", { pressed: list })}</div>
   <div class="actions archive-commands">${btn("slides", "幻灯放映", "slide", { cls: "text-link" })}${btn("import", "导入图片", "folderPlus", { id: "photo", cls: "btn primary" })}</div></header>
   <div id="gallery-results" data-batch="${photoUI.filter}-${photoUI.layout}-${photoUI.pageSize}-${photoUI.page}" role="region" aria-label="画册展陈区">${prints}</div>
@@ -211,6 +186,7 @@ function photoPreview(item) {
     <header class="photo-command" id="proof-toolbar"><div class="photo-title">${link("/photo", "返回画册", "back", "btn")}<h1 title="${esc(item.title)}">${esc(item.title)}</h1><small class="proof-position">第 ${index + 1} 幅，共 ${photos.length} 幅</small></div>
     <div class="actions">${favButton(item)}${btn("slides", "幻灯放映", "slide", { id: item.id, cls: "text-link" })}${link(`/photo/edit/${item.id}`, "编辑图片", "edit", "btn primary")}</div></header>
     <div class="light-body"><div class="photo-view ${photoUI.viewMode === "pixel" ? "zoomed" : photoUI.viewMode === "cover" ? "fill-frame" : ""}">
+    ${photoUI.viewMode === "contain" ? cover(item, "mat-light") : ""}
     <div class="photo-mat" tabindex="0" aria-label="${photoUI.viewMode === "pixel" ? "原始像素画面，可滚动平移查看细节" : "画作检视区，支持左右方向键翻片"}"><div class="photo-space">${cover(item, "view-image", item.title)}</div></div>
     <button type="button" class="btn proof-tools-switch" data-do="photo-tools" aria-controls="proof-toolbar proof-shelf" aria-expanded="${!photoUI.toolsHidden}">${icon(photoUI.toolsHidden ? "panel" : "focus", 14)}<span>${photoUI.toolsHidden ? "显示工具栏" : "纯净检片"}</span></button>
     ${ib("photo-turn", "上一幅", "left", "-1", { cls: "photo-prev", disabled: photos.length < 2 })}${ib("photo-turn", "下一幅", "right", "1", { cls: "photo-next", disabled: photos.length < 2 })}
@@ -728,7 +704,7 @@ function layerBody(node, edit) {
   if (node.kind === "disc") {
     if (edit) return `<div class="studio-disc"><span>${cover(song)}</span></div>`;
     const label = audio.paused ? "播放唱片" : "暂停唱片";
-    return `<button type="button" class="studio-disc" data-do="deck-play" aria-label="${label}" title="${label}"><span class="studio-label">${cover(song)}</span><i class="disc-affordance">${icon(playIcon(audio), 20)}</i></button>`;
+    return `<button type="button" class="studio-disc" data-do="deck-play" aria-label="${label}" title="${label}"><span class="studio-label record-rotor">${cover(song)}</span><i class="disc-affordance">${icon(playIcon(audio), 20)}</i></button>`;
   }
   if (node.kind === "lyrics") {
     const lines = lyricLines(song);
@@ -864,8 +840,8 @@ function studioPage() {
   const d = studio.draft;
   const onCanvas = studio.inspector === "canvas";
   const inspectorTabs = `<div class="seg" role="group" aria-label="检查器面板" style="width:100%;margin-bottom:18px">${btn("studio-inspector", "画布与预设", "", { id: "canvas", cls: "", pressed: onCanvas })}${btn("studio-inspector", "图层与几何", "", { id: "layers", cls: "", pressed: !onCanvas })}</div>`;
-  const actionsHtml = link("/music", "返回音乐", "back", "text-link") + btn("studio-apply", "保存并应用于沉浸播放", "check", { cls: "btn primary" });
-  return `<div class="bench-page print-studio">${pageHeading("样式工坊", "自由拖拽黑胶、封套与歌词组件，编排专属沉浸播放画布", actionsHtml)}<div class="studio-layout">
+  const actionsHtml = link("/music", "返回音乐", "back", "text-link") + btn("studio-apply", "保存并应用", "check", { cls: "btn primary" });
+  return `<div class="bench-page print-studio">${pageHeading("样式工坊", "拖动图层，编排沉浸播放时的画面。", actionsHtml)}<div class="studio-layout">
     <section class="studio-main" aria-label="画布编排预览"><div class="studio-board">${layoutCanvas(d, true)}</div>
     <div class="studio-bar"><div class="actions"><label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer"><span>网格吸附</span><button type="button" class="switch" role="switch" aria-label="网格吸附" aria-checked="${studio.snap}" data-do="studio-snap"><i></i></button></label><select id="studio-ratio" aria-label="画布长宽比"><option value="16:9" ${d.ratio === "16:9" ? "selected" : ""}>16 : 9 宽屏画布</option><option value="4:3" ${d.ratio === "4:3" ? "selected" : ""}>4 : 3 经典画布</option></select></div>
     <div class="actions">${ib("studio-undo", "撤销编排", "undo", "", { disabled: !studio.undo.length })}${ib("studio-redo", "重做编排", "redo", "", { disabled: !studio.redo.length })}</div></div></section>

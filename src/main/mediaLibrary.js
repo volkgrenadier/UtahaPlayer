@@ -369,11 +369,10 @@ function buildHomeSummary(inputConfig, options = {}) {
         )),
         (record) => record.playback.updatedAt,
     )[0];
-    const unfinishedVideos = sortByDateDesc(
-        summaries.filter((record) => (
-            record.type === 'video'
-            && record.playback?.positionMs > 0
-            && !record.playback.completed
+    const unfinished = sortByDateDesc(
+        summaries.filter(({ type, playback }) => (
+            type !== 'photo' && playback?.positionMs > 0 && !playback.completed
+            && (!playback.durationMs || playback.positionMs < playback.durationMs)
         )),
         (record) => record.playback.updatedAt,
     );
@@ -393,10 +392,7 @@ function buildHomeSummary(inputConfig, options = {}) {
         ])),
         favoriteCount: summaries.filter(record => record.favorite).length,
         nowPlaying,
-        continueItems: [
-            ...(nowPlaying ? [nowPlaying] : []),
-            ...unfinishedVideos,
-        ].slice(0, limit),
+        continueItems: unfinished.slice(0, limit),
         recentItems,
         recentAdded,
         libraries: Object.fromEntries(MEDIA_TYPES.map((type) => [
@@ -432,22 +428,33 @@ function searchLibrary(inputConfig, options = {}) {
         .map(toMediaSummary);
 }
 
+function activityPage(records, options) {
+    const limit = clampLimit(options.limit, DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT);
+    const offset = Number.isSafeInteger(options.offset) && options.offset > 0 ? options.offset : 0;
+    const query = String(options.query || '').trim().toLocaleLowerCase();
+    const matches = records.filter((record) => (
+        (!isMediaType(options.type) || options.type === record.type)
+        && (!query || [record.title, record.artist, record.album].some(
+            (text) => text && String(text).toLocaleLowerCase().includes(query),
+        ))
+    ));
+    return matches.slice(offset, offset + limit).map(toMediaSummary);
+}
+
 function getRecentActivity(inputConfig, options = {}) {
     const config = migrateUserConfig(inputConfig);
-    const limit = clampLimit(options.limit, DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT);
-    return sortByDateDesc(
+    return activityPage(sortByDateDesc(
         config.mediaLibrary.records.filter((record) => record.lastAccessedAt || record.playback?.updatedAt),
         (record) => record.lastAccessedAt || record.playback?.updatedAt,
-    ).slice(0, limit).map(toMediaSummary);
+    ), options);
 }
 
 function getFavorites(inputConfig, options = {}) {
     const config = migrateUserConfig(inputConfig);
-    const limit = clampLimit(options.limit, DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT);
-    return sortByDateDesc(
+    return activityPage(sortByDateDesc(
         config.mediaLibrary.records.filter((record) => record.favorite),
         (record) => record.lastAccessedAt || record.importedAt,
-    ).slice(0, limit).map(toMediaSummary);
+    ), options);
 }
 
 module.exports = {

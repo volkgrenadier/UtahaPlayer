@@ -21,7 +21,8 @@ export function PlayerAwareLayout() {
     { currentMusic, isPlaying } = useMusicPlayer(),
     { windowState, dialog } = useUI()
   const [started, setStarted] = useState(false),
-    workspace = useRef(null)
+    workspace = useRef(null),
+    previousRoute = useRef(null)
   const focus = pathname === '/music/focus' || pathname === '/slideshow',
     gallery = pathname === '/photo'
   const media = ['/music', '/video'].includes(pathname) || /^\/photo\/(?!edit\/)/.test(pathname)
@@ -29,8 +30,20 @@ export function PlayerAwareLayout() {
     if (isPlaying) setStarted(true)
   }, [isPlaying])
   useLayoutEffect(() => {
+    const photoView = /^\/photo(?:\/[^/]+)?$/
+    const withinGallery = photoView.test(pathname) && photoView.test(previousRoute.current)
+    previousRoute.current = pathname
     document.body.classList.toggle('immersive', focus)
-    if (workspace.current) workspace.current.scrollTop = 0
+    if (workspace.current) {
+      workspace.current.scrollTop = 0
+      const reduced = document.documentElement.dataset.reduce === 'true' ||
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      if (!reduced && !withinGallery) {
+        workspace.current.firstElementChild?.animate?.([{ opacity: 0.64 }, { opacity: 1 }], {
+          duration: 185, easing: 'ease-out'
+        })
+      }
+    }
     return () => document.body.classList.remove('immersive')
   }, [pathname, focus])
   const mini =

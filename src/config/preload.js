@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('electronFeatures', {
     
     // 获取音乐列表
     getMusicList: () => ipcRenderer.invoke('get-music-list'),
+    getMusicWaveform: (id) => ipcRenderer.invoke('music-waveform', id),
 
     // 加载歌词
     loadLyrics: (filePath) => ipcRenderer.invoke('load-lyrics', filePath),

@@ -23,8 +23,13 @@ const two = (n) => String(n).padStart(2, "0");
 const typeLabel = { music: "音乐", video: "视频", photo: "图片" };
 
 const icons = {
+  moon: "M20.9 13a9 9 0 1 1-9.8-9.9A7.5 7.5 0 0 0 20.9 13Z",
+  sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M20 4l-1.5 1.5m-13 13L4 20",
+  pulse: "M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4",
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z",
   note: "M9 18V5l11-2v13M9 8.5l11-2 M9 18c0 1.7-1.6 3-3.6 3S2 19.9 2 18.3s1.4-2.8 3.5-2.8c1.6 0 3.5.7 3.5 2.5z M20 16c0 1.6-1.5 2.8-3.5 2.8S13 17.8 13 16.2s1.6-2.7 3.6-2.7S20 14.4 20 16z",
+  framePrev: "M3.5 5h17v14h-17z M9 9v6m6-6-4 3 4 3z",
+  frameNext: "M3.5 5h17v14h-17z M15 9v6M9 9l4 3-4 3z",
   film: "M3 5h18v14H3z M3 9.5h18 M7 5l2.5 4.5M13 5l2.5 4.5",
   image: "M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M15.5 8.5h.01",
   history: "M3 12a9 9 0 1 0 2.6-6.4L3 8 M3 3.5V8h4.5 M12 7v5l3.5 2",
@@ -106,10 +111,11 @@ const ib = (action, label, glyph, id = "", extra = {}) =>
   btn(action, label, glyph, { only: true, cls: "icon-btn-base", id, ...extra });
 
 function link(path, label, glyph = "", cls = "btn") {
-  return `<a href="#${esc(path)}" class="${cls}">${glyph ? icon(glyph) : ""}<span>${esc(label)}</span></a>`;
+  return `<a href="#${esc(path)}" class="${cls}" aria-label="${esc(label)}">${glyph ? icon(glyph) : ""}<span>${esc(label)}</span></a>`;
 }
 
 function art(key) {
+  if (key === "dusk-bay") return "assets/dusk-bay.webp";
   if (key === "sleeve" || key === "silk") return "assets/silk-ribbon-sleeve.jpg";
   if (key === "nocturne") return "assets/metronome-nocturne.jpg";
   if (key === "afterhours") return "assets/after-hours.webp";
@@ -134,14 +140,13 @@ function framePicker(kind, mode) {
   return `<label class="frame-picker">${icon("crop", 14)}<select id="${kind}-frame-mode" aria-label="${kind === "photo" ? "图片显示比例" : "视频画幅"}">${options.map(([value, label]) => `<option value="${value}" ${mode === value ? "selected" : ""}>${label}</option>`).join("")}</select>${icon("down", 12)}</label>`;
 }
 
-/* 12 Distinct Visuals Mapped Cleanly so Every Home Item Has a Unique Visual */
 const sampleMusic = [
-  ["m1", "After Hours", "Utaha · 霞诗子", "sleeve", 114, "恋爱的节拍器"],
+  ["m1", "After Hours", "霞诗子", "dusk-bay", 114, "恋爱的节拍器"],
   ["m2", "夜行月台", "月台来信", "platform", 103, "Twilight Line"],
   ["m3", "唱针落下的瞬间", "木曜日", "vinyl", 97, "Analog Study"],
   ["m4", "书桌前的慢板", "霞诗子", "desk", 108, "Manuscript"],
   ["m5", "花间序曲", "弥生", "bloom", 94, "Spring Folio"],
-  ["m6", "最后一页的诗羽", "Utaha · 霞诗子", "afterhours", 117, "恋爱的节拍器"],
+  ["m6", "最后一页的诗羽", "霞诗子", "nocturne", 117, "恋爱的节拍器"],
 ];
 
 const sampleVideo = [
@@ -278,10 +283,9 @@ const favs = new Set(getStored("favorites", ["m1", "p0", "v1", "m6", "p1"]).filt
 let activity = getStored("recent", defaultActivity).filter((event) => byId(event.id));
 const positions = { ...{ m2: 44, v1: 28, m3: 31 }, ...getStored("position", {}) };
 
-/* Top 4 additions use afterhours, sea, bloom, dusk (zero collision with desk nocturne, m1 sleeve, or resume platform/rain/vinyl) */
 let additions = [
-  "m6",
   "v2",
+  "m6",
   "p3",
   "p7",
   "m1",

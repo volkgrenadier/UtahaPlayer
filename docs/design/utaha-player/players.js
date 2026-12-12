@@ -42,7 +42,8 @@ const film = {
 const smallRoom = matchMedia("(max-width: 760px)");
 
 function queueIsOpen(kind) {
-  return (kind === "music" ? music : film).queueOpen ?? (kind === "music" && !smallRoom.matches);
+  const isMusic = kind === "music";
+  return (isMusic ? music : film).queueOpen ?? (isMusic ? !smallRoom.matches : smallRoom.matches);
 }
 
 function queueButton(kind) {
@@ -84,7 +85,7 @@ function loadMedium(kind, item, resume = true) {
   else film.id = item.id;
   el.dataset.id = item.id;
   el.src = item.src;
-  if (kind === "video") el.poster = picture(item);
+  if (kind === "video") el.poster = item.session ? "" : picture(item);
   el.currentTime = resume ? Math.max(0, positions[item.id] || 0) : 0;
   el.playbackRate = 1;
 }
@@ -108,9 +109,32 @@ function toggleMedium(kind) {
 }
 
 function refreshMusic() {
+  const landscape = $(".window-landscape");
+  const currentId = $(".listening-window, .listening-focus, .music-columns")?.dataset.track;
+  const sameTrack = currentId === music.id;
+  const queue = $("#queue-rows");
+  const queueOffset = queue?.scrollTop ?? 0;
   if (["/", "/music", "/music/focus"].includes(route)) drawPage();
   else drawMini();
-  if (typeof updateSidebarPlaying === "function") updateSidebarPlaying();
+  if (queue) {
+    $("#queue-rows").scrollTop = queueOffset;
+    if (!sameTrack) $("#queue-rows .current")?.scrollIntoView({ block: "nearest" });
+  }
+  if (!sameTrack && !reduceMotion()) {
+    if (landscape) {
+      // Leave the previous artwork in place until the next frame has decoded.
+      const windowArt = $(".window-landscape");
+      const image = $("img", windowArt);
+      windowArt.after(landscape);
+      image.decode().catch(() => {}).then(() => {
+        if (!landscape.isConnected) return;
+        const fade = landscape.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 340, easing: "ease-out" });
+        fade.finished.finally(() => landscape.remove());
+      });
+    }
+    $(".focus-cover")?.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 240 });
+  }
+  updateSidebarPlaying();
 }
 
 function changeSong(delta, ended = false) {
@@ -176,6 +200,90 @@ function filmSpeedOptions() {
     .join("");
 }
 
+// RMS amplitude of the bundled recordings, in 120 equal time bins.
+const envelopes = {
+  m1: "dllvmltllmzkkylmumlmtlnylkvnmntmkvlmxnjnvlmvmktlmpvkkyllumlqplmzlkwmmqplkvlmynkqslmvmjulmstkkzllumlsmmmzkjxmmsmllvllyi93",
+  m2: "dnnymivmovpkpunlymiwlkvnktroovmjwlnwmkuqnspmjwllwliwqovnmprloxljxolwnlsnknwkjyomxnlunmtqkkznlxmjvmltpkovnnymiwmovoksqha7",
+  m3: "djkkwkihvklntulkfzkjmwkjhvllnrvlkfzkjlwjjhullnrwkkgzkinwjkhullmqwkkgylilwjkiullnqxkkgylimwjkhumkmoykkgyljlwilhtmknoyjd75",
+  m4: "cloyklwoosrmkxmnylmuppoxnjxmoxmmpunoxnixnnvnmkznoxnkwnmrumkyonxnltomoyljyoqwnmoulpylkxoouomlxloylmvoppvnjxmoxmmrrooxndf4",
+  m5: "blnzmkupmroljwmozmltpnqqljwmmynlsplmulivmoyolrpmnvlivmnxpkprllvlhvmowqknulovlhunnurkkxlmvliunntslkxlovlitonrulkxllvlih93",
+  m6: "dkltuljxmlkxlkmukmuslkxmllxlkprklwrlkxmmixlksokmwqjkxlniymjtmklyqilylnlvmjulknyphkykoptmivjkmypijzknrqmivkjnzojizlntoi95",
+};
+
+function musicSeek(pos, duration) {
+  const range = rangeControl("music-seek", "音乐播放进度", pos, duration || 1, 0, .01);
+  const peaks = envelopes[music.id];
+  if (!peaks) return range;
+  const bars = Array.from(peaks, (code) => {
+    const strength = parseInt(code, 36) / 35;
+    return `<i style="height:${Math.max(8, Math.round(strength ** 2.5 * 100))}%"></i>`;
+  });
+  return `<span class="waveform" style="--played:${pos / duration * 100}%">
+    <span class="wave-bars" aria-hidden="true">${bars.join("")}</span>
+    <span class="wave-bars played-bars" aria-hidden="true">${bars.join("")}</span>
+    ${range}
+  </span>`;
+}
+
+document.addEventListener("pointermove", event => {
+  if (!event.target.matches(".waveform input")) return;
+  const bar = event.target;
+  const rect = bar.getBoundingClientRect();
+  const ratio = clamp((event.clientX - rect.left) / rect.width, 0, 1);
+  bar.parentElement.style.setProperty("--head", `${ratio * 100}%`);
+  bar.parentElement.dataset.hint = time(Number(bar.max) * ratio);
+});
+
+function trackTitle(item, display = false) {
+  const text = display && item.id === "m1" ? "After <em>Hours</em>" : esc(item.title);
+  return `<button class="track-title" type="button" title="${esc(item.title)} · 双击复制歌名">
+    <span dir="auto">${text}</span>
+  </button>`;
+}
+
+const titleObserver = new ResizeObserver(() => {
+  for (const title of $$(".track-title")) {
+    const line = $("span", title);
+    const overflow = Math.max(0, line.offsetWidth - title.clientWidth);
+    const distance = reduceMotion() ? 0 : overflow;
+    if (Number(title.dataset.distance) === distance) continue;
+    title.dataset.distance = distance;
+    line.getAnimations().forEach(animation => animation.cancel());
+    if (!distance) continue;
+    const duration = 3000 + distance * 35;
+    const end = `translateX(-${distance}px)`;
+    line.animate([
+      { transform: "none", offset: 0 },
+      { transform: "none", offset: 1500 / duration },
+      { transform: end, offset: 1 - 1500 / duration },
+      { transform: end, offset: 1 },
+    ], { direction: "alternate", duration, iterations: Infinity });
+  }
+});
+
+function mountTrackTitles() {
+  titleObserver.disconnect();
+  for (const title of $$(".track-title")) {
+    titleObserver.observe(title);
+    titleObserver.observe($("span", title));
+    title.onclick = async event => {
+      if (event.detail !== 2 && event.detail !== 0) return;
+      try {
+        await navigator.clipboard.writeText(title.textContent.trim());
+        say("歌名已复制");
+      } catch {
+        say("无法访问剪贴板，请检查浏览器权限。");
+      }
+    };
+  }
+}
+matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", mountTrackTitles);
+
+function frameTime(seconds) {
+  const ms = Math.max(0, Math.round(seconds * 1000));
+  return `${time(ms / 1000)}.${String(ms % 1000).padStart(3, "0")}`;
+}
+
 function transport(kind) {
   const el = mediaEl(kind),
     item = current(kind),
@@ -190,14 +298,9 @@ function transport(kind) {
   const mode = isMusic
     ? ib("order", music.order, music.order === "随机播放" ? "shuffle" : "repeat")
     : `<select class="rate-control" aria-label="播放倍速" title="播放倍速">${filmSpeedOptions()}</select>`;
-  const seek = rangeControl(
-    `${kind}-seek`,
-    isMusic ? "音乐播放进度" : "视频播放进度",
-    pos,
-    dur || 1,
-    0,
-    0.01,
-  );
+  const seek = isMusic
+    ? musicSeek(pos, dur)
+    : rangeControl("video-seek", "视频播放进度", pos, dur || 1, 0, .01);
   return `<div class="transport" data-transport="${kind}">
     <div class="transport-slider"><time data-pos>${time(pos)}</time>${isMusic ? seek : `<span class="video-seek">${seek}<span class="cue-points">${filmCues(dur)}</span></span>`}<time data-dur>${time(dur)}</time></div>
     <div class="transport-line"><div class="transport-left">${mode}</div>
@@ -215,12 +318,15 @@ function syncTransport(kind) {
   $$(`[data-transport="${kind}"]`).forEach((group) => {
     const bar = $(`[data-range="${kind}-seek"]`, group);
     if (bar) {
+      const wave = bar.closest(".waveform");
+      if (wave) wave.style.setProperty("--played", `${dur ? (pos / dur) * 100 : 0}%`);
       bar.max = dur || 1;
       bar.value = pos;
       bar.style.setProperty("--fill", `${dur ? (pos / dur) * 100 : 0}%`);
       bar.setAttribute("aria-valuetext", `${time(pos)} / ${time(dur)}`);
     }
-    if ($("[data-pos]", group)) $("[data-pos]", group).textContent = time(pos);
+    const elapsed = $("[data-pos]", group);
+    if (elapsed) elapsed.textContent = kind === "video" && el.paused ? frameTime(pos) : time(pos);
     if ($("[data-dur]", group)) $("[data-dur]", group).textContent = time(dur);
   });
   $$(`[data-do="${kind}-play"]`).forEach((button) => {
@@ -234,6 +340,9 @@ function syncTransport(kind) {
   });
   if (kind === "music") {
     document.body.classList.toggle("music-spins", !el.paused);
+    const status = $(".window-now span");
+    const label = el.paused ? "当前曲目" : "正在播放";
+    if (status && status.textContent !== label) status.textContent = label;
     const deckEl = $(".deck-assembly");
     if (deckEl && dur) deckEl.style.setProperty("--needle-angle", `${-8 + 24 * clamp(pos / dur, 0, 1)}deg`);
     $$('[data-do="deck-play"]').forEach((platter) => {
@@ -404,10 +513,13 @@ function deck(item, focus = false) {
 const verses = [
   [
     "夜色停在原稿纸的第七行",
-    "绯色书签将未完的对白轻轻折起",
-    "桌角的节拍器替心跳数着慢板",
-    "钢笔尖掠过微凉的墨痕与雨声",
-    "把只属于今夜的伏笔留给终章",
+    "海的那端，灯一盏一盏亮",
+    "电车把余晖载过小巷",
+    "窗边还放着你借我的书",
+    "书签停在我们上次读到的地方",
+    "雨落在屋檐，像一阵掌声",
+    "笔尖停了又停",
+    "我把你的名字写进了下一行",
   ],
   [
     "铁轨收拢最后一道绯红晚霞",
@@ -540,9 +652,11 @@ function setLyricTabStop(list, row) {
 function revealLyric(list, row, instant) {
   const frame = list.getBoundingClientRect(),
     currentRect = row.getBoundingClientRect();
-  if (currentRect.top >= frame.top - 1 && currentRect.bottom <= frame.bottom + 1) return;
+  const centered = list.closest(".listening-focus") && !list.dataset.browsing;
+  if (!centered && currentRect.top >= frame.top - 1 && currentRect.bottom <= frame.bottom + 1) return;
+  const anchor = centered ? .42 : .5;
   list.scrollTo({
-    top: list.scrollTop + currentRect.top - frame.top - Math.max(0, (frame.height - currentRect.height) / 2),
+    top: list.scrollTop + currentRect.top - frame.top - Math.max(0, frame.height * anchor - currentRect.height / 2),
     behavior: instant || reduceMotion() ? "instant" : "smooth",
   });
 }
@@ -561,10 +675,17 @@ function setLyricBrowsing(list, reason = "") {
   if (followBtn) followBtn.hidden = !reason;
 }
 
+const lyricSizeObserver = new ResizeObserver(([entry]) => {
+  const list = entry.target;
+  if (list.isConnected && !list.dataset.browsing) followFocusLine(list, true);
+});
+
 function mountFocusLyrics() {
+  lyricSizeObserver.disconnect();
   const list = $(".focus-lines");
   if (!list || list.dataset.ready) return;
   list.dataset.ready = "true";
+  lyricSizeObserver.observe(list);
   const manual = () => {
     if (list.scrollHeight > list.clientHeight + 1) setLyricBrowsing(list, "scroll");
   };
@@ -622,10 +743,10 @@ function queueRows() {
 
 function roomScene(item) {
   if (music.effect === "split") {
-    return `<div class="split-deck-pane"><div class="room-arrangement"><div class="room-jacket" aria-hidden="true">${cover(item)}</div>${deck(item)}</div></div><div class="split-lyric-pane">${lyrics(item)}</div>`;
+    return `<div class="split-deck-pane"><div class="room-arrangement">${deck(item)}</div></div><div class="split-lyric-pane">${lyrics(item)}</div>`;
   }
   return music.effect === "deck"
-    ? `<div class="room-arrangement"><div class="room-jacket" aria-hidden="true">${cover(item)}</div>${deck(item)}</div>`
+    ? `<div class="room-arrangement">${deck(item)}</div>`
     : lyrics(item);
 }
 
@@ -656,22 +777,22 @@ function musicPage(focus = false) {
   }
 
   if (focus) {
-    const lines = focusMode === "lyrics" ? lyricLines(item) : [];
-    const pos = audio.dataset.id === item.id ? audio.currentTime : positions[item.id] || 0;
-    const sheet = lines.length ? focusLyrics(lines, pos) : "";
+    const reading = focusMode === "lyrics";
+    const sheet = reading ? lyrics(item) : "";
     const byline = musicByline(item, true);
     return `<section class="focus-page listening-focus" data-track="${esc(item.id)}" data-effect="${focusMode}"><header class="focus-switchbar">${link("/music", "退出沉浸", "back", "btn focus-exit")}${effects}</header>
+      <div class="focus-atmosphere" aria-hidden="true">${cover(item)}</div>
       <div class="focus-face"><div class="focus-spread ${sheet ? "reading" : "listening"}">
         ${sheet || deck(item, true)}
         <aside class="focus-sleeve" aria-label="当前曲目封套与控制"><div class="focus-inlay"><div class="focus-art">${cover(item, "focus-cover", item.title + " 专辑封套")}</div>
-          <div class="focus-track"><div class="focus-track-titles"><h1 title="${esc(item.title)}">${esc(item.title)}</h1><p title="${esc(byline)}">${esc(byline)}</p></div>${favButton(item)}</div></div>
+          <div class="focus-track"><div class="focus-track-titles"><h1>${trackTitle(item, true)}</h1><p title="${esc(byline)}">${esc(byline)}</p></div>${favButton(item)}</div></div>
           <div class="focus-controls">${transport("music")}</div></aside>
       </div></div></section>`;
   }
 
   const stageCls = music.effect === "split" ? "with-split" : music.effect === "lyrics" ? "with-lyrics" : "";
   const stage = `<div class="music-stage ${stageCls}">${roomScene(item)}</div>`;
-  const footer = `<footer class="console-footer"><div class="now-line"><div class="console-title">${cover(item, "console-cover")}<div class="track-heading"><h1>${esc(item.title)}</h1><p>${esc(musicByline(item, false))}</p></div></div>
+  const footer = `<footer class="console-footer"><div class="now-line"><div class="console-title">${cover(item, "console-cover")}<div class="track-heading"><h1>${trackTitle(item)}</h1><p>${esc(musicByline(item, false))}</p></div></div>
     <div class="actions">${favButton(item)}</div></div>${transport("music")}</footer>`;
   return `<div class="player-columns music-columns" data-track="${esc(item.id)}" data-effect="${music.effect}" data-queue="${queueIsOpen("music") ? "open" : "closed"}"><section class="player-main"><header class="room-toolbar"><div>${effects}</div><div class="actions">
     ${link("/music/style", "样式工坊", "sliders", "text-link")}${queueButton("music")}${link("/music/focus", "沉浸播放", "focus", "btn primary room-tool")}</div></header>${stage}${footer}</section>
@@ -741,16 +862,20 @@ function armMiniAutoCollapse() {
   let pointerInside = false,
     draggingRange = false;
   const reset = () => {
+    if (!dock.isConnected) return;
     clearTimeout(music.collapseTimer);
-    if (!pointerInside && !draggingRange && !dock.contains(document.activeElement)) {
+    if (!pointerInside && !draggingRange && !dock.matches(":focus-within")) {
       music.collapseTimer = setTimeout(() => {
-        if (music.expanded) {
+        if (music.expanded && dock.isConnected && !dock.matches(":focus-within, :hover")) {
           music.expanded = false;
           drawMini();
         }
       }, 3200);
     }
   };
+  dock.onfocusin = () => clearTimeout(music.collapseTimer);
+  dock.onfocusout = () => queueMicrotask(reset);
+  reset();
   dock.onpointerenter = () => {
     pointerInside = true;
     clearTimeout(music.collapseTimer);
@@ -782,12 +907,12 @@ function videoPage() {
     <footer class="console-footer"><div class="now-line"><div class="track-heading"><h1>${esc(item.title)}</h1><p>${esc(item.artist)}<span class="frame-spec" data-frame-spec></span></p></div>
     <div class="actions video-tools">
       <div class="seg" role="group" aria-label="逐帧与区间工具">
-        ${btn("video-step", "上一帧", "", { id: "-1", cls: "" })}
-        ${btn("video-step", "下一帧", "", { id: "1", cls: "" })}
-        ${btn("loop", loop.on ? "循环中" : "区间循环", "", { id: "toggle", cls: "", pressed: loop.on })}
-        ${btn("video-panel", "审片面板", "", { id: "tools", cls: "" })}
+        ${ib("video-step", "上一帧", "framePrev", "-1")}
+        ${ib("video-step", "下一帧", "frameNext", "1")}
+        ${ib("loop", loop.on ? "关闭区间循环" : "区间循环", "repeat", "toggle", { pressed: loop.on })}
+        ${btn("video-panel", "审片面板", "sliders", { id: "tools", cls: "" })}
       </div>
-      ${favButton(item)}${queueButton("video")}${btn("capture", "截取当前帧", "camera", { cls: "btn primary" })}
+      ${favButton(item)}${queueButton("video")}${ib("capture", "截取当前帧", "camera", "", { cls: "btn frame-capture" })}
     </div></div>${transport("video")}</footer></section>
     <aside id="video-queue" class="queue" aria-label="视频放映目录" ${queueIsOpen("video") ? "" : "hidden"}>${sectionHead("放映目录", `<span class="unit">共 ${ofType("video").length} 部</span>`)}<div class="queue-items">${ofType("video").map(roomRow).join("")}</div>${btn("import", "导入本地视频", "plus", { id: "video", cls: "text-link" })}</aside></div>`;
 }
@@ -847,7 +972,7 @@ function takeCapture() {
       at = video.currentTime;
     const shot = {
       id: `cap-${Date.now()}`,
-      title: `${item.title} · ${time(at)}`,
+      title: `${item.title} · ${frameTime(at)}`,
       at,
       image: grabFrame(video),
       source: item.id,
@@ -865,7 +990,7 @@ function takeCapture() {
 
 const selectedShot = () => film.captures.find((c) => c.id === film.selected);
 const shotName = (shot) =>
-  `${prefs.filename === "title" ? byId(shot.source).title + "-" : ""}${time(shot.at).replace(":", "-")}`;
+  `${prefs.filename === "title" ? byId(shot.source).title + "-" : ""}${frameTime(shot.at).replace(":", "-")}`;
 
 function timeline() {
   return (film.loop[film.id] ||= { a: null, b: null, on: false });
@@ -897,9 +1022,14 @@ function setLoop(which) {
   }
   if (which === "clear") film.loop[film.id] = { a: null, b: null, on: false };
   updateFilmCues();
+  const toggle = $(".video-tools [data-do=loop]");
+  if (toggle) {
+    const active = timeline().on;
+    toggle.setAttribute("aria-pressed", String(active));
+    toggle.title = toggle.ariaLabel = active ? "关闭区间循环" : "区间循环";
+  }
   if (dialogKind === "tools") videoPanel("tools");
   else {
-    if (route === "/video") drawPage();
     say(which === "a" ? `已标记起点 A (${time(pos)})` : which === "b" ? `已标记终点 B (${time(pos)})` : loop.on ? "区间循环已开启" : "区间循环已更新");
   }
 }
@@ -930,7 +1060,7 @@ function videoPanel(tab) {
   if (tab === "tools") {
     const fps = current("video").sourceFps;
     body = `<div class="setting-row"><div><strong>播放倍速</strong></div><select id="film-speed" aria-label="播放倍速">${filmSpeedOptions()}</select></div>
-    <div class="setting-row"><div><strong>${fps ? "逐帧步进" : "时间步进"}</strong><p>${fps ? `原生帧率 ${fps} 帧每秒` : `单步 ${(1 / prefs.fps).toFixed(3)} 秒`}</p></div><div class="actions">${ib("video-step", "上一帧", "prev", "-1")}<span class="unit" id="tool-time">${video.currentTime.toFixed(2)} 秒</span>${ib("video-step", "下一帧", "next", "1")}</div></div>
+    <div class="setting-row"><div><strong>${fps ? "逐帧步进" : "时间步进"}</strong><p>${fps ? `原生帧率 ${fps} 帧每秒` : `单步 ${(1 / prefs.fps).toFixed(3)} 秒`}</p></div><div class="actions">${ib("video-step", "上一帧", "framePrev", "-1")}<span class="unit" id="tool-time">${video.currentTime.toFixed(3)} 秒</span>${ib("video-step", "下一帧", "frameNext", "1")}</div></div>
     <div class="setting-row"><div><strong>区间循环边界</strong><p>在时间轴标出往复审看的起止时刻</p></div><div class="seg">${btn("loop", `起点 A ${loop.a === null ? "未设" : time(loop.a)}`, "", { id: "a", cls: "" })}${btn("loop", `终点 B ${loop.b === null ? "未设" : time(loop.b)}`, "", { id: "b", cls: "" })}${btn("loop", "清除", "", { id: "clear", cls: "" })}</div></div>
     <div class="actions">${btn("loop", loop.on ? "停止区间循环" : "启动区间循环", "repeat", { id: "toggle", cls: "btn primary", pressed: loop.on })}</div>`;
   } else if (tab === "marks") {
@@ -940,7 +1070,7 @@ function videoPanel(tab) {
     const shots = film.captures.filter((c) => c.source === film.id);
     const ref = shots.find((c) => c.id === film.reference);
     const chosen = shots.find((c) => c.id === shot?.id);
-    body = `<div class="shot-strip">${shots.map((c) => `<button data-do="pick-shot" data-id="${c.id}" aria-pressed="${c.id === shot?.id}">${cover(c)}<small>${time(c.at)}</small></button>`).join("")}</div>`;
+    body = `<div class="shot-strip">${shots.map((c) => `<button data-do="pick-shot" data-id="${c.id}" aria-pressed="${c.id === shot?.id}">${cover(c)}<small>${frameTime(c.at)}</small></button>`).join("")}</div>`;
     if (chosen) {
       body += `<div class="shot-view"><img src="${chosen.image}" alt="所选截帧">${tab === "compare" && ref ? `<img class="ref-frame" style="clip-path:inset(0 ${100 - film.split}% 0 0)" src="${ref.image}" alt="参考帧"><i class="split-line" style="left:${film.split}%"></i>` : ""}</div>`;
       if (tab === "compare" && ref) body += rangeControl("compare-split", "比对分界滑块", film.split);
@@ -1022,12 +1152,18 @@ const playerActions = {
     const state = kind === "music" ? music : film;
     state.queueOpen = !queueIsOpen(kind);
     syncQueue(kind);
+    const trigger = $(`[data-do="room-queue"][data-id="${kind}"]`);
+    if (smallRoom.matches) {
+      const aside = document.getElementById(`${kind}-queue`);
+      const target = state.queueOpen ? aside : trigger;
+      target.scrollIntoView({ block: "start", behavior: reduceMotion() ? "instant" : "smooth" });
+      (state.queueOpen ? $("input, .row-main", aside) : trigger)?.focus({ preventScroll: true });
+    }
   },
   "deck-play": () => toggleMedium("music"),
   "open-queue-lyrics": () => {
     music.effect = "split";
     drawPage();
-    mountFocusLyrics();
     ($(".focus-line.active") || $(".focus-line"))?.focus({ preventScroll: true });
   },
   "music-play": () => toggleMedium("music"),
@@ -1051,9 +1187,37 @@ const playerActions = {
     drawPage();
   },
   effect: (id) => {
+    const focus = route === "/music/focus";
     music.effect = id;
-    if (route === "/music/focus") music.useSavedInFocus = false;
-    drawPage();
+    if (focus) music.useSavedInFocus = false;
+    const room = $(".listening-focus, .music-columns");
+    if (!room) {
+      drawPage();
+      return;
+    }
+    if (room.dataset.effect === id) return;
+    room.dataset.effect = id;
+    for (const tab of $$('[data-do="effect"]', room))
+      tab.setAttribute("aria-pressed", String(tab.dataset.id === id));
+
+    // Keep playback controls, keyboard focus and jacket in place across modes.
+    const item = current("music");
+    const stage = focus ? $(".focus-spread") : $(".music-stage");
+    if (focus) {
+      stage.className = "focus-spread " + (id === "lyrics" ? "reading" : "listening");
+      stage.firstElementChild.outerHTML = id === "lyrics" ? lyrics(item) : deck(item, true);
+    } else {
+      stage.className = "music-stage" + (id === "deck" ? "" : " with-" + id);
+      stage.innerHTML = roomScene(item);
+      $(".queue-lyrics")?.remove();
+      $("#music-queue").insertAdjacentHTML("beforeend", queueLyricPreview(item));
+    }
+    mountFocusLyrics();
+    syncTransport("music");
+    syncRecordRotation();
+    if (!reduceMotion()) (focus ? stage.firstElementChild : stage).animate(
+      [{ opacity: .35 }, { opacity: 1 }], { duration: 210, easing: "ease-out" }
+    );
   },
   "focus-saved": () => {
     music.useSavedInFocus = true;
@@ -1099,7 +1263,7 @@ const playerActions = {
     } else {
       jump("video", video.currentTime + Number(id) / prefs.fps);
     }
-    if ($("#tool-time")) $("#tool-time").textContent = `${video.currentTime.toFixed(2)} 秒`;
+    if ($("#tool-time")) $("#tool-time").textContent = `${video.currentTime.toFixed(3)} 秒`;
   },
   "video-full": () => {
     if (document.fullscreenElement) document.exitFullscreen();

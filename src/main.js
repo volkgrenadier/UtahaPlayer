@@ -19,6 +19,7 @@ const ffmpegStatic = require('ffmpeg-static');
 const {
 	attachThumbs,
 	generateThumb,
+	generateVideoThumb,
 	generateThumbFromDataUrl,
 	setThumbnailCacheDirectory,
 } = require('./thumbnailHelper.js');
@@ -50,6 +51,7 @@ function normalizeFilePathForFs(filePath) {
 }
 
 const { resolveBinaryPath } = require('./main/binaryPaths');
+const { createWaveformReader } = require('./main/audioWaveform');
 const ffmpegPathResolved = resolveBinaryPath(ffmpegStatic);
 const ffprobePathResolved = resolveBinaryPath(ffprobeStatic.path);
 
@@ -92,13 +94,15 @@ function updateMediaThumbnail(record, options = {}) {
 	if (!record) return false;
 	let thumbnailUrl = record.thumbnailUrl;
 	if (record.type === 'photo' && fs.existsSync(record.path)) {
-		thumbnailUrl = generateThumb(record.path, options);
+		thumbnailUrl = generateThumb(record.path, { ...options, metadata: record });
 	} else if (typeof record.coverUrl === 'string' && record.coverUrl.startsWith('data:image/')) {
 		thumbnailUrl = generateThumbFromDataUrl(record.coverUrl, record.id, options);
 	}
-	if (!thumbnailUrl || thumbnailUrl === record.thumbnailUrl) return false;
+	if (!thumbnailUrl) return false;
+	const embedded = record.type === 'music' && record.coverUrl?.startsWith?.('data:');
+	if (thumbnailUrl === record.thumbnailUrl && !embedded) return false;
 	record.thumbnailUrl = thumbnailUrl;
-	if (record.type === 'music' && typeof record.coverUrl === 'string' && record.coverUrl.startsWith('data:')) {
+	if (embedded) {
 		record.coverUrl = thumbnailUrl;
 	}
 	return true;
@@ -786,7 +790,8 @@ async function saveEditedImage(event, payload) {
 			validateFile: async (tempPath) => !nativeImage.createFromPath(tempPath).isEmpty(),
 			afterReplace: async () => {
 				const stats = await fs.promises.stat(outputPath);
-				const thumbnailUrl = generateThumb(outputPath, { force: true });
+				const dimensions = {};
+				const thumbnailUrl = generateThumb(outputPath, { force: true, metadata: dimensions });
 				const configBeforeIndexing = userConfig;
 				const nextConfig = upsertMediaRecords(configBeforeIndexing, 'photo', [{
 					path: outputPath,
@@ -794,6 +799,7 @@ async function saveEditedImage(event, payload) {
 					title: path.basename(outputPath, path.extname(outputPath)),
 					size: stats.size,
 					modified: stats.mtime.toISOString(),
+					...dimensions,
 					thumbnailUrl,
 					thumb: thumbnailUrl,
 				}], { markImported: true });
@@ -865,6 +871,12 @@ function setPlayerPreference(event, payload) {
 
 //  添加事件监听
 function listenEvent() {
+	const readWaveform = createWaveformReader(ffmpegPathResolved);
+	ipcMain.handle('music-waveform', (event, id) => {
+		if (event.sender !== mainWindow?.webContents) return null;
+		const record = typeof id === 'string' && id ? findMediaRecord(userConfig, id, 'music') : null;
+		return readWaveform(record);
+	});
 	// 用户配置相关处理程序
 	ipcMain.handle('set-player-preference', setPlayerPreference);
 	ipcMain.handle('get-userConfig', getUserConfig); // 获取用户配置
@@ -1215,6 +1227,7 @@ async function getVideoInfo(event, filePaths) {
 				path: filePath,
 				title,
 				codec,
+				thumbnailUrl: await generateVideoThumb(filePath, ffmpegPathResolved, videoStream.index, duration),
 				sourceFps,
 				width,
 				height,
@@ -1260,11 +1273,8 @@ function removeFromVideolist(event, videoId) {
  */
 function getSlideImagesConfig(event) {
 	if (slideSession && slideWindow && event?.sender === slideWindow.webContents) return slideSession;
-	let changed = false;
-	for (const record of userConfig.mediaLibrary?.records || []) {
-		if (record.type === 'photo') changed = updateMediaThumbnail(record) || changed;
-	}
-	if (changed) persistUserConfig();
+	// The gallery loads visible originals lazily when there is no cached preview.
+	// Do not synchronously decode the entire photo library on every page visit.
 	return {
 		photoPlayCount: userConfig.photo?.photoPlayCount || 4,
 		slideImagesCache: userConfig.photo?.photoLibrary?.slideImagesCache || []

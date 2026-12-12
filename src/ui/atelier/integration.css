@@ -1,22 +1,3 @@
-@font-face {
-  font-family: Newsreader;
-  src: url("./fonts/Newsreader.ttf") format("truetype");
-  font-weight: 400 600;
-  font-display: swap;
-}
-@font-face {
-  font-family: Newsreader;
-  src: url("./fonts/Newsreader-Italic.ttf") format("truetype");
-  font-weight: 400 600;
-  font-style: italic;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Plus Jakarta Sans";
-  src: url("./fonts/PlusJakartaSans.ttf") format("truetype");
-  font-weight: 400 700;
-  font-display: swap;
-}
 #root {height:100%;min-width:0}
 #shell .window-titlebar {-webkit-app-region:drag}
 .window-titlebar :is(button,a),.window-titlebar .theme-seg,.window-titlebar .window-controls {-webkit-app-region:no-drag}
@@ -57,8 +38,7 @@ body.music-spins .metronome-surface[data-ticking=false] .metronome-pendulum {ani
 .mini-vinyl-dock.is-collapsing .pocket-controls {animation:pocket-close 220ms var(--ease) both}
 @keyframes pocket-close {from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(-8px)}}
 @media (min-width:761px) and (max-width:959px){
-  .music-columns[data-queue=open],.video-columns[data-queue=open] {grid-template-columns:minmax(0,1fr);position:relative}
-  .player-columns[data-queue=open]>.queue {position:absolute;right:0;top:var(--queue-toolbar-height,0px);bottom:var(--queue-footer-height,0px);z-index:8;width:min(300px,75%);box-shadow:var(--shadow)}
+  .player-columns[data-queue=open] {grid-template-columns:minmax(0,1fr) 246px}
   .room-toolbar {flex-wrap:wrap;gap:4px;justify-content:space-between}
 }
 .proof-viewer,.proof-viewer .light-body {grid-template-columns:minmax(0,1fr)}
@@ -95,10 +75,39 @@ body.music-spins .metronome-surface[data-ticking=false] .metronome-pendulum {ani
 #notice button {margin-inline-start:auto;flex:none;pointer-events:auto;background:none;border:0;color:inherit;cursor:pointer}
 
 @media (max-width:359px){.focus-switchbar{flex-wrap:wrap}.focus-switchbar .seg button{padding-inline:6px}.focus-switchbar .focus-exit{padding-inline:8px}}
-/* Reuse the master pressing and fixed reflection at normal desktop densities. */
-@media (max-resolution:1.99dppx){
-  .deck-assembly .record {background:#16131b url("./record-light.webp") center / cover}
-  .record-pressing {background:url("./record-cuts.webp") center / 100% 100%}
-  .record-pressing img {display:none}
+
+/* Preserve the native media controls and the queue's management actions. */
+.queue > .actions { justify-content: space-between; margin-top: 10px; }
+.queue .room-row { position: relative; }
+.queue .room-row .row-main { min-width: 0; }
+.focus-track .track-error { color: var(--accent); }
+.focus-track-titles { overflow-x: hidden; }
+.focus-track-titles p { white-space: normal; overflow-wrap: anywhere; }
+.focus-track-actions { flex: none; }
+.focus-art img, .record-label img, .console-cover, .small-cover, .art-frame img, .mini-disc-art img {
+  object-position: var(--cover-position, 50% 50%);
 }
-.listening-focus :is(.focus-exit,.focus-switchbar .seg) {backdrop-filter:none;background:var(--surface)}
+.window-landscape img { object-position: 70% 54%; }
+.window-score .ScrollTitle_container { text-align: left; }
+.window-score .ScrollTitle_content { padding-inline-end: .075em; }
+.listening-window .btn.primary { background: var(--ink); color: var(--on-accent); }
+.window-keys > .btn.primary:hover { background: #ffdcc5; }
+.window-art { animation: artwork-in 340ms var(--ease); }
+.music-stage > :first-child, .focus-spread > :first-child { animation: artwork-in 210ms ease-out; }
+@keyframes artwork-in { from { opacity: .45; } to { opacity: 1; } }
+.window-now:hover { color: #fff; }
+.linear-seek { display: flex; flex: 1; min-width: 0; align-items: center; }
+.linear-seek input { width: 100%; }
+.window-seek { min-height: 34px; }
+.transport-slider { min-height: 28px; }
+.focus-controls .transport-slider { min-height: clamp(26px, 5.5cqh, 52px); }
+.window-score .ScrollTitle_container { width: fit-content; max-width: 100%; }
+.window-score .ScrollTitle_container[data-reduced='true'] { width: 100%; }
+
+.print-editor .page-heading > :first-child,
+.latest-work,
+.slide-screen > footer > :first-child { min-width: 0; }
+.print-editor .page-heading h1,
+.latest-work strong,
+.slide-screen h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.print-editor .page-heading .actions, .slide-controls { flex-shrink: 0; }

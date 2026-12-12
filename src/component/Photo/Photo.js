@@ -26,6 +26,7 @@ export default function Photo() {
       const n = Number(localStorage.getItem('utaha.gallery.pageSize'))
       return capacities.includes(n) ? n : 6
     }),
+    [sharedKey, setSharedKey] = useState(null),
     [dimensions, setDimensions] = useState({}),
     [menu, setMenu] = useState(null)
   const menuDialog = useRef(null)
@@ -106,7 +107,14 @@ export default function Photo() {
     }
   }, [id, current, ready])
   const url = (x) => '/photo/' + encodeURIComponent(mediaKey(x))
-  const open = (x) => nav(url(x), { state: { filter } })
+  const changeView = (key, to) => {
+    const animate = !ui.preferences.reduceMotion && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    setSharedKey(key)
+    // The data router owns the transition across the nested gallery and proof routes.
+    const navigate = ui.navigate || nav
+    navigate(to, { state: { filter }, viewTransition: animate })
+  }
+  const open = (x) => id ? nav(url(x), { state: { filter } }) : changeView(mediaKey(x), url(x))
   const slides = async () => {
     if (!list.length) return
     try {
@@ -184,30 +192,20 @@ export default function Photo() {
             state: { filter: 'fav' }
           })
         }}
-        onExit={() => nav('/photo', { state: { filter } })}
+        onExit={() => changeView(id, '/photo')}
         onEdit={() => nav('/photo/edit/' + encodeURIComponent(id), { state: { filter } })}
         onSlides={slides}
       />
     )
   }
-  const ratio = (x) => {
-    const d = dimensions[mediaKey(x)] || x
-    return d.width / d.height || 1.5
-  }
   const photo = (x, kind) => {
-    const key = mediaKey(x),
-      d = dimensions[key] || x,
-      r = ratio(x)
-    const loaded = (e) => {
-      const { naturalWidth: width, naturalHeight: height } = e.target
-      if (width && height && (!d.width || !d.height))
-        setDimensions((old) => ({ ...old, [key]: { width, height } }))
-    }
+    const key = mediaKey(x)
+    const readOriginal = !x.width || !x.height
+    const size = readOriginal ? dimensions[key] : x
     return (
       <article
         key={key}
         className={kind === 'list' ? 'media-row print-row' : 'gallery-card archive-print print-' + kind}
-        style={{ '--print-ratio': r, '--print-weight': clamp(r, 0.55, 3.2) }}
         onContextMenu={(e) => {
           e.preventDefault()
           setMenu(x)
@@ -220,19 +218,26 @@ export default function Photo() {
           onClick={() => open(x)}
         >
           <Art
-            item={x}
+            item={readOriginal ? { path: mediaPath(x) } : x}
             type="photo"
-            onLoad={loaded}
+            onLoad={({ currentTarget: img }) => {
+              if (!readOriginal || size || img.dataset.art) return
+              const { naturalWidth: width, naturalHeight: height } = img
+              if (width && height) setDimensions(old => ({ ...old, [key]: { width, height } }))
+            }}
+            style={key === sharedKey ? { viewTransitionName: 'utaha-print' } : undefined}
+            loading="lazy"
+            decoding="async"
             className={kind === 'list' ? 'small-cover' : ''}
-            width={d.width || undefined}
-            height={d.height || undefined}
+            width={size?.width}
+            height={size?.height}
           />
           <span className={kind === 'list' ? 'row-text' : 'print-caption'}>
             <strong>{mediaTitle(x)}</strong>
             <small className="print-detail">
-              本地画册{' '}
+              <span className="print-source">本地画册</span>
               <span className="print-dimensions">
-                {d.width && d.height ? `${d.width} × ${d.height}` : ''}
+                {size?.width && size.height ? `${size.width} × ${size.height}` : ''}
               </span>
             </small>
           </span>
@@ -245,9 +250,6 @@ export default function Photo() {
       </article>
     )
   }
-  const first = visible.slice(0, 3),
-    lead = first.length ? clamp(ratio(first[0]), 0.55, 3.2) : 1,
-    side = first.length > 1 ? 1 / first.slice(1).reduce((n, x) => n + 1 / clamp(ratio(x), 0.55, 3.2), 0) : 0
   const nums = [
     ...new Set(
       (count <= 5
@@ -259,7 +261,7 @@ export default function Photo() {
   return (
     <>
       <header className="archive-mast">
-        <h1>图片画册</h1>
+        <h1>画册</h1>
         <div className="seg">
           {[
             ['all', '全部', list.length],
@@ -306,24 +308,8 @@ export default function Photo() {
         ) : layout === 'list' ? (
           <div className="print-list archive-list">{visible.map((x) => photo(x, 'list'))}</div>
         ) : (
-          <div className="gallery archive-gallery">
-            <div
-              className="archive-opening"
-              data-count={first.length}
-              style={{
-                '--lead-track': `${lead}fr`,
-                '--side-track': `${side}fr`,
-                '--spread-ratio': lead + side
-              }}
-            >
-              {photo(first[0], 'lead')}
-              {first.length > 1 && (
-                <div className="archive-facing">{first.slice(1).map((x) => photo(x, 'facing'))}</div>
-              )}
-            </div>
-            {visible.length > 3 && (
-              <div className="archive-continuation">{visible.slice(3).map((x) => photo(x, 'small'))}</div>
-            )}
+          <div className="gallery archive-gallery" data-count={visible.length}>
+            {visible.map(item => photo(item, 'print'))}
           </div>
         )}
       </div>

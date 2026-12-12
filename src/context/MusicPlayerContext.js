@@ -39,6 +39,26 @@ export const MusicPlayerProvider = ({ children }) => {
 
 	const [musicList, setMusicList] = useState([]);
 	const [currentMusic, setCurrentMusic] = useState(null);
+	const [showWaveform, setShowWaveform] = useState(false);
+	const [analysis, setAnalysis] = useState(null);
+	const trackPath = currentMusic?.path;
+	const waveformFailed = showWaveform && analysis?.path === trackPath && analysis?.levels === null;
+	const waveform = showWaveform && trackPath && analysis?.path === trackPath ? analysis.levels : null;
+	useEffect(() => {
+		const api = getElectronFeatures();
+		setAnalysis(null);
+		if (!showWaveform || !trackPath || !api?.getMusicWaveform) return;
+		let active = true;
+		api.getMusicWaveform(trackPath).then(levels => {
+			if (active) setAnalysis({ path: trackPath, levels });
+		}).catch(() => {
+			if (active) setAnalysis({ path: trackPath, levels: null });
+		});
+		return () => {
+			active = false;
+			api.getMusicWaveform(null).catch(() => {});
+		};
+	}, [showWaveform, trackPath]);
 	const [isPlaying, setIsPlaying] = useState(false);
 	const [musicError, setMusicError] = useState('');
 	const [currentTime, setCurrentTime] = useState(0);
@@ -399,6 +419,10 @@ const advanceTrack = useCallback((direction, ended = false) => {
 
 	const value = useMemo(() => ({
 		audioRef,
+		showWaveform,
+		setShowWaveform,
+		waveform,
+		waveformFailed,
 		musicList,
 		currentMusic,
 		musicError,
@@ -428,6 +452,9 @@ const advanceTrack = useCallback((direction, ended = false) => {
 		loadLyricsForTrack
 	}), [
 		applyVolume,
+		showWaveform,
+		waveform,
+		waveformFailed,
 		currentMode,
 		currentMusic,
 		currentTime,

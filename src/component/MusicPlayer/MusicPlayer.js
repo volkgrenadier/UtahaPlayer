@@ -6,8 +6,9 @@ import LayoutPlayer from '../../ui/LayoutPlayer'
 import VinylPlayer from './VinylPlayer'
 import ImmersiveLyricsView from './ImmersiveLyricsView'
 import FocusTrack from './FocusTrack'
+import MusicSeek from './MusicSeek'
 import ScrollTitle from './ScrollTitle'
-import { useRoomQueueBounds } from '../../ui/atelier/useRoomQueueBounds'
+import { useRoomQueue, useRoomQueueBounds } from '../../ui/atelier/useRoomQueueBounds'
 import { activeLyricIndex } from '../../utils/parseLyrics'
 import Icon from '../../ui/atelier/Icon'
 import { Art, Button, Empty, Favorite, KeyButton, Range } from '../../ui/atelier/Controls'
@@ -24,7 +25,47 @@ const effects = [
   ['Split', '并置夜读', 'split'],
   ['ImmersiveLyrics', '手稿', 'lyrics']
 ]
+const QueueItems = React.memo(function QueueItems({ musicList, current, query, manage, selectMusic, notify }) {
+  return (
+    <div className="queue-items">
+      {musicList.map((m, i) => {
+        if (![m.title, m.artist].join(' ').toLowerCase().includes(query.toLowerCase())) return null
+        const active = mediaKey(m) === current
+        return (
+          <div key={mediaKey(m)} className={'media-row room-row' + (active ? ' current' : '')}>
+            <button
+              className="row-main"
+              aria-current={active || undefined}
+              aria-label={'播放 ' + mediaTitle(m)}
+              onClick={() => selectMusic(m)}
+            >
+              <span className="row-index">{String(i + 1).padStart(2, '0')}</span>
+              <Art item={m} className="small-cover" loading="lazy" decoding="async" />
+              <span className="row-text">
+                <strong>{mediaTitle(m)}</strong>
+                <small>{m.artist || '本地音乐'}</small>
+              </span>
+              <time className="unit">{durationOf(m) ? mediaTime(durationOf(m)) : '—'}</time>
+            </button>
+            {manage && (
+              <KeyButton
+                icon="x"
+                label={'从目录移除 ' + m.title}
+                onClick={() =>
+                  window.electronFeatures.removeMusicFromLibrary(m.id).catch((e) => notify(e.message))
+                }
+              />
+            )}
+          </div>
+        )
+      })}
+      {!musicList.length && <Empty title="暂无本地音乐" />}
+    </div>
+  )
+})
+
 function Transport({ p }) {
+  const { notify } = useUI()
   const i = Math.max(
       0,
       modes.findIndex(([k]) => k === p.currentMode)
@@ -34,15 +75,8 @@ function Transport({ p }) {
   return (
     <div className="transport">
       <div className="transport-slider">
-        <time>{mediaTime(p.currentTime)}</time>
-        <Range
-          label="音乐播放进度"
-          max={p.totalTime}
-          step={0.01}
-          value={p.currentTime}
-          onValue={p.seekToTime}
-          disabled={!p.totalTime}
-        />
+        <time data-pos="">{mediaTime(p.currentTime)}</time>
+        <MusicSeek player={p} />
         <time>{mediaTime(p.totalTime)}</time>
       </div>
       <div className="transport-line">
@@ -53,7 +87,11 @@ function Transport({ p }) {
             onPointerUp={(e) => {
               if (e.pointerType !== 'touch') e.currentTarget.blur()
             }}
-            onClick={() => p.setPlaybackMode(modes[(i + 1) % modes.length][0])}
+            onClick={() => {
+              const [value, label] = modes[(i + 1) % modes.length]
+              p.setPlaybackMode(value)
+              notify(label)
+            }}
           />
         </div>
         <div className="transport-main">
@@ -95,17 +133,9 @@ export default function MusicPlayer() {
     artist = [song?.artist, song?.album].filter(Boolean).join(' · ')
   const [effect, setEffect] = useState('VinylPlayer'),
     [saved, setSaved] = useState(true),
-    [queueChoice, setQueue] = useState(null),
-    [wide, setWide] = useState(() => window.innerWidth >= 960),
+    [queue, setQueue, queueChosen] = useRoomQueue(true),
     [query, setQuery] = useState(''),
     [manage, setManage] = useState(false)
-  const queue = queueChoice ?? wide
-  useEffect(() => {
-    const media = window.matchMedia?.('(max-width: 959px)')
-    const resize = (e) => setWide(!e.matches)
-    media?.addEventListener?.('change', resize)
-    return () => media?.removeEventListener?.('change', resize)
-  }, [])
   const touched = useRef(false),
     manuscriptPosition = useRef(null),
     handled = useRef(''),
@@ -182,7 +212,7 @@ export default function MusicPlayer() {
   useLayoutEffect(() => {
     stage.current?.style.setProperty('--needle-angle', `${-8 + (24 * (p.progress || 0)) / 100}deg`)
   }, [p.progress, focus, words, split, custom])
-  useRoomQueueBounds(stage, !focus)
+  useRoomQueueBounds(stage, !focus && queueChosen, queue)
   const deck = (
     <VinylPlayer
       standalone={focus}
@@ -207,14 +237,7 @@ export default function MusicPlayer() {
     />
   )
   const sheet = <div className="lyric-sheet">{manuscript}</div>
-  const arrangement = (
-    <div className="room-arrangement">
-      <div className="room-jacket" aria-hidden="true">
-        <Art item={song} />
-      </div>
-      {deck}
-    </div>
-  )
+  const arrangement = <div className="room-arrangement">{deck}</div>
   const cues = (p.lyrics || []).slice(Math.max(0, cueIndex), Math.max(0, cueIndex) + 2)
   if (focus)
     return (
@@ -257,22 +280,25 @@ export default function MusicPlayer() {
             )}
           </>
         ) : (
-          <div className="focus-face">
-            <div className={'focus-spread ' + (words ? 'reading' : 'listening')}>
-              {words ? manuscript : deck}
-              <aside className="focus-sleeve">
-                <div className="focus-inlay">
-                  <div className="focus-art">
-                    <Art item={song} className="focus-cover" alt={title + ' 封套'} />
+          <>
+            <div className="focus-atmosphere" aria-hidden="true"><Art item={song} /></div>
+            <div className="focus-face">
+              <div className={'focus-spread ' + (words ? 'reading' : 'listening')}>
+                {words ? sheet : deck}
+                <aside className="focus-sleeve">
+                  <div className="focus-inlay">
+                    <div className="focus-art">
+                      <Art item={song} className="focus-cover" alt={title + ' 封套'} />
+                    </div>
+                    <FocusTrack song={song} title={title} artist={artist} error={p.musicError} />
                   </div>
-                  <FocusTrack song={song} title={title} artist={artist} error={p.musicError} />
-                </div>
-                <div className="focus-controls">
-                  <Transport p={p} />
-                </div>
-              </aside>
+                  <div className="focus-controls">
+                    <Transport p={p} />
+                  </div>
+                </aside>
+              </div>
             </div>
-          </div>
+          </>
         )}
       </section>
     )
@@ -280,7 +306,7 @@ export default function MusicPlayer() {
     <div ref={stage} className="player-columns music-columns" data-queue={queue ? 'open' : 'closed'}>
       <section className="player-main">
         <header className="room-toolbar">
-          {seg}
+          <div>{seg}</div>
           <div className="actions">
             <Link className="text-link" to="/music/style">
               <Icon name="sliders" />
@@ -289,6 +315,8 @@ export default function MusicPlayer() {
             <Button
               kind="btn queue-trigger"
               icon="list"
+              label="播放目录"
+              aria-controls="music-queue"
               aria-expanded={queue}
               onClick={() => setQueue(!queue)}
             >
@@ -341,40 +369,8 @@ export default function MusicPlayer() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <div className="queue-items">
-          {p.musicList.map((m, i) => {
-            if (![m.title, m.artist].join(' ').toLowerCase().includes(query.toLowerCase())) return null
-            const active = mediaKey(m) === mediaKey(song)
-            return (
-              <div key={mediaKey(m)} className={'media-row room-row' + (active ? ' current' : '')}>
-                <button
-                  className="row-main"
-                  aria-current={active || undefined}
-                  aria-label={'播放 ' + mediaTitle(m)}
-                  onClick={() => p.selectMusic(m)}
-                >
-                  <span className="row-index">{String(i + 1).padStart(2, '0')}</span>
-                  <Art item={m} className="small-cover" />
-                  <span className="row-text">
-                    <strong>{mediaTitle(m)}</strong>
-                    <small>{m.artist || '本地音乐'}</small>
-                  </span>
-                  <time className="unit">{durationOf(m) ? mediaTime(durationOf(m)) : '—'}</time>
-                </button>
-                {manage && (
-                  <KeyButton
-                    icon="x"
-                    label={'从目录移除 ' + m.title}
-                    onClick={() =>
-                      window.electronFeatures.removeMusicFromLibrary(m.id).catch((e) => ui.notify(e.message))
-                    }
-                  />
-                )}
-              </div>
-            )
-          })}
-          {!p.musicList.length && <Empty title="暂无本地音乐" />}
-        </div>
+        <QueueItems musicList={musicList} current={mediaKey(song)} query={query}
+          manage={manage} selectMusic={selectMusic} notify={ui.notify} />
         <div className="actions">
           <Button
             kind="text-link"

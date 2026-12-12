@@ -5,7 +5,6 @@ let route = "",
   confirmAction = null,
   noticeTimer = 0,
   lastNotice = null,
-  heroIndex = 0,
   homeFeed = "added",
   activityFilter = "all",
   catalogueQuery = "",
@@ -78,7 +77,7 @@ function renderNav() {
   $("#navigation").innerHTML = `${navPrimary.map((x) => navRow(x, currentPath)).join("")}<div class="sidebar-divider" role="separator"></div>${navSecondary.map((x) => navRow(x, currentPath)).join("")}`;
   const footer = $("#sidebar-footer");
   if (footer) {
-    footer.innerHTML = `<button type="button" class="nav-item" data-do="import"><span class="nav-item-main">${icon("folderPlus", 17)}<span>导入媒体</span></span></button>${navRow(["/settings", "偏好设置", "settings"], currentPath)}`;
+    footer.innerHTML = `${metronome()}<button type="button" class="nav-item" data-do="import"><span class="nav-item-main">${icon("folderPlus", 17)}<span>导入媒体</span></span></button>${navRow(["/settings", "偏好设置", "settings"], currentPath)}`;
   }
 }
 
@@ -86,6 +85,7 @@ function updateSidebarPlaying() {
   const musicNav = $('#navigation [data-nav="/music"]');
   if (!musicNav) return;
   const old = $(".nav-eq, .nav-item-count", musicNav);
+  if (old?.classList.contains("nav-eq") && !audio.paused) return;
   const html = navBadge("/music");
   if (old) old.outerHTML = html;
   else musicNav.insertAdjacentHTML("beforeend", html);
@@ -124,14 +124,6 @@ matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", (e) =>
   }
 });
 
-workspace.addEventListener(
-  "scroll",
-  () => {
-    shell.dataset.scrolled = String(workspace.scrollTop > 16);
-  },
-  { passive: true },
-);
-
 function say(message) {
   const el = overlay.open ? $("#dialog-notice") : $("#notice");
   clearTimeout(noticeTimer);
@@ -152,6 +144,7 @@ function showDialog(kind, title, body, wide = false) {
   const initial = !overlay.open;
   dialogKind = kind;
   overlay.classList.toggle("wide", wide);
+  overlay.dataset.kind = kind;
   const oldFocus = document.activeElement?.closest("[data-do]");
   $("#dialog-content").innerHTML =
     `<div class="dialog-head"><h2 id="dialog-title">${esc(title)}</h2>${ib("dialog-close", "关闭弹窗", "x")}</div><div class="dialog-body">${body}<div id="dialog-notice" role="status" aria-live="polite"></div></div>`;
@@ -203,128 +196,114 @@ function resumeRow(item) {
     ${cover(item)}
     <span class="resume-meta">
       <strong>${esc(item.title)}</strong>
-      <span>${esc(item.artist)} / ${typeLabel[item.type]}</span>
-      <span class="resume-progress"><i style="--progress:${(pos / item.duration) * 100}%"></i><time>${time(pos)} / ${time(item.duration)}</time></span>
+      <span>${esc(item.artist)}</span>
+      <span class="resume-progress" style="--progress:${(pos / item.duration) * 100}%"></span>
     </span>
-    <span class="icon-btn" aria-hidden="true">${icon("play", 15)}</span>
+    <time>${time(pos)} / ${time(item.duration)}</time>
+    <span class="resume-play">${icon("play", 14)}</span>
   </button>`;
 }
 
 function mediaCard(item) {
-  const meta = item.duration ? `${item.artist} / ${time(item.duration)}` : item.artist;
-  return `<article class="media-card"><button type="button" class="card-button" data-do="open" data-id="${esc(item.id)}" aria-label="打开 ${esc(item.title)}"><span class="art-frame">${cover(item)}</span><strong class="card-name">${esc(item.title)}</strong><small class="card-detail">${esc(meta)}</small></button></article>`;
+  const glyph = { music: "note", video: "film", photo: "image" }[item.type];
+  const duration = item.duration ? `<time>${time(item.duration)}</time>` : "";
+  return `<article class="media-card">
+    <button type="button" class="card-button" data-do="open" data-id="${esc(item.id)}" aria-label="打开 ${esc(item.title)}">
+      <span class="art-frame">${cover(item)}${duration}
+        <span class="card-open">${icon(item.type === "photo" ? "expand" : "play", 18)}</span>
+      </span>
+      <strong class="card-name">${esc(item.title)}</strong>
+      <small class="card-detail">${icon(glyph, 14)}<span>${esc(item.artist || typeLabel[item.type])}</span></small>
+    </button>
+  </article>`;
 }
 
-function deskTurntableStage() {
-  const song = current("music");
-  const pos = audio.dataset.id === song.id ? audio.currentTime : positions[song.id] || 0;
-  const dur = mediaDuration("music");
-  const subline = song.album ? `${song.artist} / ${song.album}` : song.artist;
-
-  return `<section class="desk-turntable" aria-label="案头黑胶唱机">
-    <div class="desk-turntable-bg" aria-hidden="true"><img src="assets/metronome-nocturne.jpg" alt="" fetchpriority="high"></div>
-    <div class="desk-turntable-body">
-      <div class="desk-now-main">
-        <button type="button" class="desk-platter" data-do="deck-play" aria-label="${audio.paused ? "播放唱片" : "暂停唱片"} ${esc(song.title)}" title="${audio.paused ? "播放唱片" : "暂停唱片"}">
-          <span class="record-rotor desk-rotor">
-            <span class="desk-disc-label">${cover(song, "", song.title)}</span>
-          </span>
-          <i class="desk-disc-pin" aria-hidden="true"></i>
-          <span class="mini-disc-play-overlay">${icon(playIcon(audio), 20)}</span>
-        </button>
-        <div class="desk-now-copy">
-          <h2>${esc(song.title)}</h2>
-          <p>${esc(subline)}</p>
-          <a class="text-link desk-room-link" href="#/music"><span>进入唱房</span>${icon("right", 14)}</a>
-        </div>
-      </div>
-
-      <div class="desk-transport" data-transport="music">
-        <div class="desk-transport-keys">
-          ${ib("song-prev", "上一曲", "prev")}
-          ${ib("music-play", audio.paused ? "播放" : "暂停", playIcon(audio), "", { cls: "play-circle" })}
-          ${ib("song-next", "下一曲", "next")}
-        </div>
-        <div class="desk-scrubber">
-          <time data-pos>${time(pos)}</time>
-          ${rangeControl("music-seek", "音乐播放进度", pos, dur || 1, 0, 0.01)}
-          <time data-dur>${time(dur)}</time>
-        </div>
-      </div>
+function metronome() {
+  const ticking = prefs.metronomeIdle;
+  return `<section class="metronome-surface" data-ticking="${ticking}" style="--beat-dur:${60 / prefs.tempo}s" aria-label="夜读节拍器">
+    <button type="button" class="metronome-figure" data-do="toggle-metronome" aria-label="${ticking ? "暂停摆锤" : "开启摆锤"}" title="${ticking ? "暂停摆锤" : "开启摆锤"}">
+      <span class="metronome-pyramid"><i class="metronome-ticks"></i></span>
+      <i class="metronome-pendulum"></i>
+    </button>
+    <div><h2>夜读节拍器</h2>
+      <label class="beat-choice">
+        <select aria-label="节拍器速度" data-pref="tempo">
+          ${[66, 76, 108].map(bpm => `<option value="${bpm}" ${prefs.tempo === bpm ? "selected" : ""}>${bpm} BPM</option>`).join("")}
+        </select>
+        ${icon("down", 13)}
+      </label>
     </div>
   </section>`;
 }
 
+function listeningWindow() {
+  const song = current("music");
+  const pos = audio.dataset.id === song.id ? audio.currentTime : positions[song.id] || 0;
+  const dur = mediaDuration("music");
+  return `<section class="listening-window" data-track="${esc(song.id)}" aria-label="案头唱机" data-transport="music">
+    <div class="window-landscape">${cover(song, "window-art")}</div>
+    <div class="window-score">
+      <div class="window-now">${icon("pulse", 19)}<span>${audio.paused ? "当前曲目" : "正在播放"}</span></div>
+      <h1>${trackTitle(song, true)}</h1>
+      <p class="window-credit">${esc(song.artist || "本地音乐")}${song.album ? `<span>${esc(song.album)}</span>` : ""}</p>
+      <div class="window-keys">
+        ${ib("song-prev", "上一曲", "prev")}
+        ${ib("music-play", audio.paused ? "播放" : "暂停", playIcon(audio), "", { cls: "play-circle" })}
+        ${ib("song-next", "下一曲", "next")}
+        ${favButton(song)}
+        ${link("/music", "进入唱房", "list", "desk-room-link")}
+      </div>
+      <div class="window-seek">
+        <time data-pos>${time(pos)}</time>
+        ${musicSeek(pos, dur)}
+        <time data-dur>${time(dur)}</time>
+      </div>
+    </div>
+    ${link("/music/focus", "沉浸播放", "focus", "window-focus")}
+  </section>`;
+}
+
+function homeTiles(excluded) {
+  const fresh = (homeFeed === "added" ? additions : activity.map((x) => x.id))
+    .filter(id => !excluded.has(id))
+    .map(byId)
+    .filter(Boolean)
+    .slice(0, 4);
+  if (!fresh.length)
+    return emptyState("还没有其他作品", "最近打开的曲目和画面会出现在这里。");
+  return `<div class="feed-works">${fresh.map(item =>
+    `<div class="feed-work">${mediaCard(item)}${favButton(item)}</div>`
+  ).join("")}</div>`;
+}
+
 function homePage() {
-  const nowSongId = current("music").id;
-  const seen = new Set([nowSongId]);
+  const seen = new Set([music.id]);
   const resume = [];
   for (const id of [...activity.map((x) => x.id), ...Object.keys(positions)]) {
-    const item = byId(id),
-      pos = positions[id];
+    const item = byId(id);
+    const pos = positions[id];
     if (seen.has(id) || !item?.duration || !pos || pos >= item.duration) continue;
-    seen.add(id);
     if (item.type === "video" && (pos / item.duration > 0.9 || item.duration - pos < 15)) continue;
+    seen.add(id);
     resume.push(item);
     if (resume.length === 3) break;
   }
 
-  const fresh = (homeFeed === "added" ? additions : activity.map((x) => x.id))
-    .filter((id) => id !== nowSongId && !resume.some((r) => r.id === id))
-    .slice(0, 4)
-    .map(byId)
-    .filter(Boolean);
-
-  const beatSec = (60 / (prefs.tempo || 76)).toFixed(2);
-  const tempoChoices = [
-    [66, "慢板 66"],
-    [76, "行板 76"],
-    [108, "中板 108"],
-  ];
-
-  return `<header class="desk-topbar">
-      <div class="desk-heading">
-        <h1>书房</h1>
-        <p>本地媒体库已就绪，共 ${ofType("music").length} 首曲目、${ofType("video").length} 部短片、${ofType("photo").length} 幅画作</p>
-      </div>
-      ${btn("import", "导入本地媒体", "folderPlus", { cls: "btn primary" })}
-    </header>
-
-    <div class="desk-workbench">
-      ${deskTurntableStage()}
-
-      <aside class="metronome-surface" data-ticking="${!!prefs.metronomeIdle}" style="--beat-dur:${beatSec}s" aria-label="夜读节拍器">
-        <div class="metronome-copy">
-          <h2>夜读节拍器</h2>
-          <p>调节摆锤速度基准，陪伴深夜审片、阅读与曲目整理。</p>
-        </div>
-        <div class="metronome-stage">
-          <button type="button" class="metronome-figure" data-do="toggle-metronome" aria-label="${prefs.metronomeIdle ? "暂停摆锤" : "开启摆锤"}" title="${prefs.metronomeIdle ? "点击暂停摆锤" : "点击开启摆锤"}">
-            <span class="metronome-pyramid"><i class="metronome-ticks"></i></span>
-            <i class="metronome-pendulum"></i>
-          </button>
-          <div class="seg" role="group" aria-label="节拍速度切换">
-            ${tempoChoices.map(([bpm, text]) => `<button type="button" data-do="set-tempo" data-id="${bpm}" aria-pressed="${prefs.tempo === bpm}">${text}</button>`).join("")}
-          </div>
-        </div>
-      </aside>
-    </div>
-
+  return `${listeningWindow()}
     <div class="desk-library-grid">
       <section class="desk-shelf" aria-label="本地典藏">
         <div class="section-head">
           <h2>本地典藏</h2>
-          <div class="seg" role="group" aria-label="典藏排序切换">
-            ${btn("home-feed", "最新入藏", "", { id: "added", cls: "", pressed: homeFeed === "added" })}
-            ${btn("home-feed", "最近常阅", "", { id: "recent", cls: "", pressed: homeFeed === "recent" })}
+          <div class="shelf-tabs" role="group" aria-label="典藏排序切换">
+            ${btn("home-feed", "最近加入", "", { id: "added", cls: "", pressed: homeFeed === "added" })}
+            ${btn("home-feed", "最近打开", "", { id: "recent", cls: "", pressed: homeFeed === "recent" })}
           </div>
         </div>
-        <div class="feed-works">${fresh.map((item) => `<div class="feed-work" data-medium="${item.type}">${mediaCard(item)}${favButton(item)}</div>`).join("")}</div>
+        <div id="home-tiles">${homeTiles(seen)}</div>
       </section>
-
       <section class="desk-resume" aria-label="继续播放">
-        ${sectionHead("继续播放", `<a class="text-link" href="#/recent"><span>全部记录</span>${icon("right", 14)}</a>`)}
-        ${resume.length ? `<div class="resume-list">${resume.map(resumeRow).join("")}</div>` : emptyState("暂无未播完的曲目或短片", "播放任意音乐或视频后会自动记录精确停点。")}
+        ${sectionHead("继续播放", `<a class="text-link" href="#/recent">全部记录${icon("right", 14)}</a>`)}
+        ${resume.length ? `<div class="resume-list">${resume.map(resumeRow).join("")}</div>` : emptyState("暂时没有播放到一半的作品", "播放进度会保存在这里。")}
       </section>
     </div>`;
 }
@@ -334,14 +313,9 @@ function homePage() {
    ========================================================================== */
 
 function collectionShelves(list) {
-  const shelves = Object.entries(typeLabel)
-    .map(([type, label]) => {
-      const works = list.filter((item) => item.type === type);
-      if (!works.length) return "";
-      return `<section class="collection-shelf shelf-${type}"><h2>${label}<small>共 ${works.length} 项</small></h2><div class="collection-grid">${works.map((item) => `<div class="collect-tile">${mediaCard(item)}${favButton(item)}</div>`).join("")}</div></section>`;
-    })
-    .join("");
-  return `<div class="collection-cabinet">${shelves}</div>`;
+  return `<div class="collection-grid" data-count="${list.length}">
+    ${list.map(item => `<div class="collect-tile" data-type="${item.type}">${mediaCard(item)}${favButton(item)}</div>`).join("")}
+  </div>`;
 }
 
 function hasBookmark(item) {
@@ -411,8 +385,8 @@ function activityResults(favorites, from) {
 
 function activityPage(favorites) {
   const from = catalogueItems(favorites);
-  const title = favorites ? "收藏书签" : "阅听足迹";
-  const subtitle = favorites ? "集中管理已加星标的本地音乐、视频与画册" : "随时回到上次聆听或审看的精确停点";
+  const title = favorites ? "收藏" : "最近";
+  const subtitle = favorites ? `已收藏 ${from.length} 件作品` : "按上次打开的时间排列";
   const toggle = favorites
     ? `<div class="seg" role="group" aria-label="视图切换">${ib("collection-layout", "封面视图", "grid", "grid", { pressed: collectionLayout === "grid" })}${ib("collection-layout", "列表视图", "list", "list", { pressed: collectionLayout === "list" })}</div>`
     : "";
@@ -479,7 +453,9 @@ function mobileMenuDialog() {
         ([path, label]) =>
           `<a href="#${path}" data-do="dialog-close"${path === currentPath ? ' aria-current="page"' : ""}><span>${esc(label)}</span>${icon("right", 15)}</a>`,
       )
-      .join("")}</nav>`,
+      .join("")}
+      ${btn("import", "导入媒体", "folderPlus", { cls: "btn primary" })}
+    </nav>`,
   );
 }
 
@@ -639,17 +615,13 @@ function prefSelect(key, label, options) {
 function settingsPage() {
   let content = "";
   if (settingsTab === "appearance")
-    content = `${settingRow(
-      "界面色彩主题",
-      "在深邃的夜想丝缎与清透的朝雾瓷白之间自由切换。",
-      `<div class="seg" role="group" aria-label="色彩主题">${[
-        ["dark", "夜想丝缎"],
-        ["light", "朝雾瓷白"],
-        ["system", "跟随系统"],
-      ]
-        .map(([id, text]) => `<button type="button" data-do="theme" data-id="${id}" aria-pressed="${prefs.theme === id}">${text}</button>`)
-        .join("")}</div>`,
-    )}
+    content = `<div class="appearance-choices" role="group" aria-label="色彩主题">
+      ${[["dark", "夜想"], ["light", "朝雾"], ["system", "跟随系统"]]
+        .map(([id, name]) => `<button type="button" data-do="theme" data-id="${id}" aria-pressed="${prefs.theme === id}">
+          <span class="appearance-swatch" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>${name}${prefs.theme === id ? icon("check", 16) : ""}</span>
+        </button>`).join("")}
+    </div>
     ${settingRow("紧凑书目行距", "缩小列表与目录的垂直留白，在单屏浏览更多条目。", switchControl("compact", "紧凑布局"))}
     ${settingRow("减少动态效果", "停用黑胶旋转、节拍器摆锤与页面切换动画。", switchControl("reduce", "减少动态效果"))}
     ${settingRow("关闭窗口行为", "设置桌面端点击窗口关闭按钮时的默认响应。", prefSelect("closeAction", "关闭按钮行为", [["close", "直接退出应用"], ["minimize", "最小化驻留后台"]]))}`;
@@ -688,7 +660,7 @@ function settingsPage() {
     keys: `共启用 ${Object.values(prefs.keys).filter(Boolean).length} 项应用内快捷键`,
     files: `导出格式 ${prefs.format.toUpperCase()} / 独立副本保护`,
   };
-  return `${pageHeading("偏好设置", "定制窗口行为、界面色彩、播放控制跨度与全局快捷键")}<div class="settings-layout preferences"><nav class="settings-nav" aria-label="设置分类">${settingTabs.map(([id, label]) => `<button type="button" class="settings-rail-btn" data-do="settings-tab" data-id="${id}" aria-pressed="${settingsTab === id}"><span>${label}</span>${icon("right", 14)}</button>`).join("")}</nav><section class="settings-pane"><header class="pref-overview"><h2>${name}</h2><p>${esc(facts[settingsTab])}</p></header><div class="pref-fields">${content}</div></section></div>`;
+  return `${pageHeading("偏好设置")}<div class="settings-layout preferences"><nav class="settings-nav" aria-label="设置分类">${settingTabs.map(([id, label]) => `<button type="button" class="settings-rail-btn" data-do="settings-tab" data-id="${id}" aria-pressed="${settingsTab === id}"><span>${label}</span>${icon("right", 14)}</button>`).join("")}</nav><section class="settings-pane"><header class="pref-overview"><h2>${name}</h2><p>${esc(facts[settingsTab])}</p></header><div class="pref-fields">${content}</div></section></div>`;
 }
 
 function savePref(k, v) {
@@ -749,8 +721,6 @@ function drawPage(enter = false) {
   page.classList.toggle("home-page", route === "/");
   document.body.classList.toggle("immersive", immersive);
   document.body.dataset.route = route;
-  shell.dataset.scrolled = String(workspace.scrollTop > 16);
-
   renderNav();
   const title = names[route] || (detail === "edit" ? "编辑图片" : "图片检视");
   document.title = `${title} - Utaha Player`;
@@ -777,9 +747,13 @@ function drawPage(enter = false) {
   if (isEditor(route)) mountEditor();
   if (previewing) mountPhotoPreview();
   if (route === "/" || route === "/music" || route === "/music/focus") syncTransport("music");
-  if (route === "/music" || route === "/music/focus") mountFocusLyrics();
-  if (route === "/") syncRecordRotation();
+  mountFocusLyrics();
+  syncRecordRotation();
   drawMini();
+  mountTrackTitles();
+  if (enter && !reduceMotion() && !document.documentElement.classList.contains("moving-photo")) {
+    page.animate([{ opacity: .64 }, { opacity: 1 }], { duration: 185, easing: "ease-out" });
+  }
   armSlides();
 }
 
@@ -835,7 +809,6 @@ function applyRoute() {
   if (next === "/slideshow" && reduceMotion()) photoUI.playing = false;
   if (location.hash && location.hash !== `#${route}`) history.replaceState(null, "", `#${route}`);
   workspace.scrollTop = 0;
-  shell.dataset.scrolled = "false";
   drawPage(true);
   if (hadRoute) workspace.focus({ preventScroll: true });
   if (route === "/photo" && previousRoute.startsWith("/photo/") && photoUI.galleryScope) {
@@ -883,14 +856,11 @@ const actions = {
     if (prefs.closeAction === "minimize") say("已按偏好最小化驻留后台");
     else askDialog("退出 Utaha Player？", "正在浏览的进度与书签均已自动保存在本地。", "退出应用", () => say("应用关闭指令已确认"));
   },
-  "set-tempo": (bpm) => {
-    savePref("tempo", Number(bpm));
-    drawPage();
-    say(`节拍器已调至每分钟 ${bpm} 拍`);
-  },
   "toggle-metronome": () => {
     savePref("metronomeIdle", !prefs.metronomeIdle);
-    drawPage();
+    const button = $(".metronome-figure");
+    button.closest(".metronome-surface").dataset.ticking = prefs.metronomeIdle;
+    button.title = button.ariaLabel = prefs.metronomeIdle ? "暂停摆锤" : "开启摆锤";
   },
   "clear-catalogue": () => {
     catalogueQuery = "";
@@ -905,21 +875,29 @@ const actions = {
     }
   },
   "home-feed": (id) => {
+    if (homeFeed === id) return;
     homeFeed = id;
-    drawPage();
+    const seen = new Set([music.id, ...$$(".resume-row").map(row => row.dataset.id)]);
+    for (const tab of $$('[data-do="home-feed"]'))
+      tab.setAttribute("aria-pressed", String(tab.dataset.id === id));
+    const tiles = $("#home-tiles");
+    tiles.innerHTML = homeTiles(seen);
+    if (!reduceMotion()) tiles.animate([{ opacity: .55 }, { opacity: 1 }], { duration: 180 });
   },
   fav: (id) => {
     const browsingFavorites = route === `/photo/${id}` && photoUI.galleryScope === "fav" && favs.has(id);
     const formerIndex = browsingFavorites ? previewItems().findIndex((item) => item.id === id) : -1;
     toggleFav(id);
     if (formerIndex >= 0) advanceAfterFavoriteRemoval(formerIndex);
-    else if (["/", "/collect", "/photo"].includes(route)) {
+    else if (["/collect", "/photo"].includes(route)) {
       drawPage();
     } else {
       $$(`[data-do="fav"][data-id="${CSS.escape(id)}"]`).forEach((el) => {
         el.setAttribute("aria-pressed", String(favs.has(id)));
+        el.title = el.ariaLabel = `${favs.has(id) ? "取消收藏" : "加入收藏"} ${byId(id).title}`;
       });
     }
+    renderNav();
     say(favs.has(id) ? "已加入收藏书签。" : "已从收藏书签移除。");
   },
   "dialog-close": closeDialog,
@@ -967,7 +945,6 @@ const actions = {
   theme: (id) => {
     savePref("theme", id);
     if (route === "/settings") drawPage();
-    say(id === "light" ? "已切换至朝雾瓷白主题" : id === "dark" ? "已切换至夜想丝缎主题" : "已切换为跟随系统主题");
   },
   switch: (id) => {
     savePref(id, !prefs[id]);
@@ -1038,7 +1015,10 @@ document.addEventListener("input", (e) => {
       el.muted = false;
       el.volume = t.value / 100;
       const b = $(`[data-do="${role.split("-")[0]}-mute"]`);
-      if (b) b.innerHTML = icon("vol");
+      if (b) {
+        b.innerHTML = icon("vol");
+        b.title = b.ariaLabel = "静音";
+      }
     }
     if (role === "bright" || role === "contrast") {
       const b = $('[data-range="bright"]').value,
@@ -1091,7 +1071,11 @@ document.addEventListener("change", async (e) => {
     id = t.id;
   if (["media-files", "media-folder"].includes(id)) await importFiles(t);
   if (t.dataset.pref) {
-    savePref(t.dataset.pref, ["seek", "fps"].includes(t.dataset.pref) ? +t.value : t.value);
+    savePref(t.dataset.pref, ["seek", "fps", "tempo"].includes(t.dataset.pref) ? +t.value : t.value);
+    if (t.dataset.pref === "tempo") {
+      t.closest(".metronome-surface").style.setProperty("--beat-dur", `${60 / prefs.tempo}s`);
+      return;
+    }
     if (route === "/settings") {
       drawPage();
       $(`[data-pref="${t.dataset.pref}"]`)?.focus({ preventScroll: true });
@@ -1171,14 +1155,17 @@ document.addEventListener("change", async (e) => {
       return m ? [{ at: +m[1] * 60 + +m[2], text: m[3] }] : [];
     });
     if (!lines.length) {
+      t.value = "";
       say("所选歌词文件为空。");
       return;
     }
     music.lyrics[song.id] = parsed.length
       ? parsed.sort((a, b) => a.at - b.at)
       : lines.map((text, i) => ({ text, at: (i * mediaDuration("music")) / lines.length }));
-    music.effect = "lyrics";
-    drawPage();
+    if (song === current("music") && ["/music", "/music/focus"].includes(route)) {
+      music.effect = "lyrics";
+      drawPage();
+    }
     t.value = "";
     say("歌词文件已成功关联。");
   }

@@ -3,10 +3,10 @@ import { useUI } from '../../ui/UIContext'
 import { copyTrackTitle } from '../../utils/toolsFunction'
 import './ScrollTitle.scss'
 
-const pixelsPerSecond = 36
-const restMs = 1100
+const pixelsPerSecond = 1000 / 35
+const restMs = 1500
 
-export default memo(function ScrollTitle({ title, copyable = true, disabled = false }) {
+export default memo(function ScrollTitle({ title, copyable = true, disabled = false, display = false }) {
   const viewport = useRef(null)
   const text = useRef(null)
   const hint = useId()
@@ -68,9 +68,10 @@ export default memo(function ScrollTitle({ title, copyable = true, disabled = fa
     }
   }, [title, copyable, disabled, preferences.reduceMotion])
 
+  const accent = display && /^([A-Za-z]+ )(\S+)$/.exec(title)
   const line = (
     <span className="ScrollTitle_content" ref={text} dir="auto">
-      {title}
+      {accent ? <>{accent[1]}<em>{accent[2]}</em></> : title}
     </span>
   )
   if (!copyable)

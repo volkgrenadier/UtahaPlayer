@@ -1,5 +1,5 @@
 import { toFileUrl } from '../../utils/mediaUrl'
-import sleeve from './silk-ribbon-sleeve.jpg'
+import sleeve from './dusk-bay.webp'
 import nocturne from './metronome-nocturne.jpg'
 
 export { sleeve, nocturne }

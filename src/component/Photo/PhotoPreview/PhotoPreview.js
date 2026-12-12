@@ -15,8 +15,8 @@ export default function PhotoPreview({ image, list, onSelect, onExit, onEdit, on
     touch = useRef(null),
     index = list.findIndex((i) => mediaKey(i) === mediaKey(image)),
     id = mediaKey(image)
-  const w = image.width || (size?.id === id ? size.w : 0),
-    h = image.height || (size?.id === id ? size.h : 0)
+  const w = size?.id === id ? size.w : image.width || 0,
+    h = size?.id === id ? size.h : image.height || 0
   const step = (dir) => {
     if (list.length > 1) onSelect(list[(Math.max(0, index) + dir + list.length) % list.length])
   }
@@ -77,7 +77,7 @@ export default function PhotoPreview({ image, list, onSelect, onExit, onEdit, on
       <header className="photo-command">
         <div className="photo-title">
           <Button kind="btn room-tool" icon="back" onClick={onExit}>
-            图片馆
+            返回画册
           </Button>
           <h1 title={mediaTitle(image)}>{mediaTitle(image)}</h1>
           <small className="proof-position">
@@ -98,6 +98,7 @@ export default function PhotoPreview({ image, list, onSelect, onExit, onEdit, on
         <div
           className={'photo-view' + (mode === 'pixel' ? ' zoomed' : mode === 'cover' ? ' fill-frame' : '')}
         >
+          {mode === 'contain' && <Art item={image} type="photo" className="mat-light" aria-hidden="true" />}
           <div
             className="photo-mat"
             ref={mat}
@@ -121,6 +122,7 @@ export default function PhotoPreview({ image, list, onSelect, onExit, onEdit, on
             <div className="photo-space">
               <img
                 className="view-image"
+                style={{ viewTransitionName: 'utaha-print' }}
                 src={toFileUrl(mediaPath(image))}
                 alt={mediaTitle(image)}
                 onLoad={(e) => setSize({ id, w: e.target.naturalWidth, h: e.target.naturalHeight })}
@@ -164,10 +166,11 @@ export default function PhotoPreview({ image, list, onSelect, onExit, onEdit, on
                 key={mediaKey(x)}
                 aria-pressed={mediaKey(x) === id}
                 aria-label={`检视 ${mediaTitle(x)}`}
+                title={mediaTitle(x)}
                 onClick={() => onSelect(x)}
               >
                 <Art item={x} type="photo" />
-                <span className="strip-title">{mediaTitle(x)}</span>
+                <span className="proof-thumb-title">{mediaTitle(x)}</span>
               </button>
             ))}
           </div>

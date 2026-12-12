@@ -15,7 +15,7 @@ const links = [
 export default function LeftNav({ playing = false }) {
   const { pathname } = useLocation(),
     lib = useLibrary(),
-    { setDialog } = useUI()
+    { setDialog, preferences, patch } = useUI()
   const active =
     pathname === '/photo-capture' ? '/video' : pathname.startsWith('/photo/') ? '/photo' : pathname
   function row([path, name, glyph]) {
@@ -53,6 +53,27 @@ export default function LeftNav({ playing = false }) {
         {links.slice(4).map(row)}
       </nav>
       <div className="sidebar-footer">
+        <section className="metronome-surface" aria-label="夜读节拍器"
+          data-ticking={preferences.metronomeIdle}
+          style={{ '--beat-dur': `${60 / preferences.tempo}s` }}>
+          <button className="metronome-figure"
+            aria-label={preferences.metronomeIdle ? '暂停摆锤' : '开启摆锤'}
+            title={preferences.metronomeIdle ? '暂停摆锤' : '开启摆锤'}
+            onClick={() => patch({ metronomeIdle: !preferences.metronomeIdle }).catch(() => {})}>
+            <span className="metronome-pyramid"><i className="metronome-ticks" /></span>
+            <i className="metronome-pendulum" />
+          </button>
+          <div>
+            <h2>夜读节拍器</h2>
+            <label className="beat-choice">
+              <select aria-label="节拍器速度" value={preferences.tempo}
+                onChange={e => patch({ tempo: Number(e.target.value) }).catch(() => {})}>
+                {[66, 76, 108].map(bpm => <option key={bpm} value={bpm}>{bpm} BPM</option>)}
+              </select>
+              <Icon name="down" size={13} />
+            </label>
+          </div>
+        </section>
         <button className="nav-item" onClick={() => setDialog({ kind: 'import', type: 'all' })}>
           <span className="nav-item-main">
             <Icon name="folderPlus" />

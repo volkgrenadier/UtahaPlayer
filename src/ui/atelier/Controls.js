@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Icon from './Icon'
-import { artwork, mediaKey, sleeve } from './media'
+import { artwork, durationOf, mediaIcons, mediaKey, mediaNames, mediaTime, mediaTitle, sleeve } from './media'
 import { useUI } from '../UIContext'
 
 export function Button({ icon, children, label, kind = 'btn', ...props }) {
@@ -18,15 +18,43 @@ export function Art({ item, type, alt = '', ...props }) {
   return (
     <img
       src={url}
+      data-art={url === sleeve ? 'dusk-bay' : undefined}
       alt={alt}
       draggable="false"
       onError={(e) => {
-        if (e.currentTarget.getAttribute('src') !== sleeve) e.currentTarget.src = sleeve
+        const img = e.currentTarget
+        if (img.getAttribute('src') !== sleeve) {
+          img.dataset.art = 'dusk-bay'
+          img.src = sleeve
+        }
       }}
       {...props}
     />
   )
 }
+export function MediaCard({ item, onOpen, onFavorite }) {
+  const duration = durationOf(item)
+  return (
+    <>
+      <article className="media-card">
+        <button type="button" className="card-button" aria-label={'打开 ' + mediaTitle(item)} onClick={onOpen}>
+          <span className="art-frame">
+            <Art item={item} />
+            {duration > 0 && <time>{mediaTime(duration)}</time>}
+            <span className="card-open"><Icon name={item.type === 'photo' ? 'expand' : 'play'} size={18} /></span>
+          </span>
+          <strong className="card-name">{mediaTitle(item)}</strong>
+          <small className="card-detail">
+            <Icon name={mediaIcons[item.type]} size={14} />
+            <span>{item.artist || item.subtitle || mediaNames[item.type]}</span>
+          </small>
+        </button>
+      </article>
+      <Favorite item={item} onChange={onFavorite} />
+    </>
+  )
+}
+
 export function Favorite({ item, type = item?.type, onChange }) {
   return <FavoriteButton key={mediaKey(item)} item={item} type={type} onChange={onChange} />
 }

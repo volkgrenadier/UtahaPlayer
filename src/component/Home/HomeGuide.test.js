@@ -75,7 +75,7 @@ describe('HomeGuide', () => {
         expect(await screen.findByText('Current Track')).toBeInTheDocument()
         expect(screen.getByText('Resume Film')).toBeInTheDocument()
         expect(screen.getByText('New Album')).toBeInTheDocument()
-        fireEvent.click(screen.getByRole('button',{name:'最近常阅'}))
+        fireEvent.click(screen.getByRole('button',{name:'最近打开'}))
         expect(screen.getByText('Recent Photo')).toBeInTheDocument()
         expect(window.electronFeatures.getHomeSummary).toHaveBeenCalledWith({ limitPerSection: 12 })
     })

@@ -55,6 +55,7 @@ export default function Header() {
               aria-pressed={dark === (t === 'dark')}
               onClick={() => patch({ theme: t }).catch(() => {})}
             >
+              <span><Icon name={t === 'dark' ? 'moon' : 'sun'} size={15} /></span>
               {n}
             </button>
           ))}

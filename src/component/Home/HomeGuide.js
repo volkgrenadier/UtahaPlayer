@@ -1,11 +1,10 @@
 import React, { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMusicPlayer } from '../../context/MusicPlayerContext'
 import { useUI } from '../../ui/UIContext'
 import { useLibrary } from '../../ui/atelier/Library'
-import { Art, Button, KeyButton, Favorite, Range, Empty } from '../../ui/atelier/Controls'
+import { Art, Button, KeyButton, Favorite, MediaCard, Empty } from '../../ui/atelier/Controls'
 import {
-  nocturne,
   mediaTitle,
   mediaKey,
   mediaTime,
@@ -14,85 +13,71 @@ import {
   destination,
   mediaNames
 } from '../../ui/atelier/media'
-import { useRecordRotor } from '../../ui/atelier/recordMotion'
+import MusicSeek from '../MusicPlayer/MusicSeek'
 import Icon from '../../ui/atelier/Icon'
 import ScrollTitle from '../MusicPlayer/ScrollTitle'
 
-function DeskTurntable() {
-  const p = useMusicPlayer(),
-    song = p.currentMusic,
-    rotor = useRecordRotor(),
-    { setDialog } = useUI()
-  const play = () => (song ? p.togglePlay() : setDialog({ kind: 'import', type: 'music' }))
+function ListeningWindow({ loading }) {
+  const player = useMusicPlayer()
+  const song = player.currentMusic
+  const { setDialog } = useUI()
+  const openImport = () => setDialog({ kind: 'import', type: 'all' })
   return (
-    <section className="desk-turntable" aria-label="案头黑胶唱机">
-      <div className="desk-turntable-bg" aria-hidden="true">
-        <img src={nocturne} alt="" />
+    <section className="listening-window" aria-label="案头唱机">
+      <div className="window-landscape" aria-hidden="true">
+        <Art item={song} className="window-art" key={mediaKey(song)} />
       </div>
-      <div className="desk-turntable-body">
-        <div className="desk-now-main">
-          <button
-            type="button"
-            className="desk-platter"
-            onClick={play}
-            aria-label={song ? (p.isPlaying ? '暂停唱片' : '播放唱片') : '导入本地音乐'}
-          >
-            <span className="record-rotor desk-rotor" ref={rotor}>
-              <span className="desk-disc-label">
-                <Art item={song} />
-              </span>
-            </span>
-            <i className="desk-disc-pin" />
-            <span className="mini-disc-play-overlay">
-              <Icon name={p.isPlaying ? 'pause' : 'play'} size={20} />
-            </span>
+      <div className="window-score">
+        {song && window.electronFeatures?.getMusicWaveform ? (
+          <button className="window-now" aria-pressed={player.showWaveform}
+            aria-busy={player.showWaveform && !player.waveform}
+            title={player.showWaveform ? (player.waveform ? '切换为普通进度条' : '正在读取波形，点击取消') : '显示音频波形'}
+            onClick={() => player.setShowWaveform(!player.showWaveform)}>
+            <Icon name="pulse" size={19} />
+            <span>{player.isPlaying ? '正在播放' : '当前曲目'}</span>
           </button>
-          <div className="desk-now-copy">
-            <h2><ScrollTitle title={song ? mediaTitle(song) : '案头黑胶唱机'} copyable={Boolean(song)} /></h2>
-            <p>{song ? [song.artist, song.album].filter(Boolean).join(' / ') : '导入音乐，开始播放'}</p>
-            <Link className="text-link desk-room-link" to="/music">
-              进入唱房 <Icon name="right" size={14} />
-            </Link>
-          </div>
+        ) : <div className="window-now"><Icon name="pulse" size={19} />{song ? (player.isPlaying ? '正在播放' : '当前曲目') : loading ? '正在读取媒体库' : '书房'}</div>}
+        <h1><ScrollTitle title={song ? mediaTitle(song) : 'Utaha Player'} copyable={!!song} display /></h1>
+        <p className="window-credit">
+          {song ? song.artist || '本地音乐' : '从一首歌、一段短片或几张照片开始'}
+          {song?.album && <span>{song.album}</span>}
+        </p>
+        <div className="window-keys">
+          {song ? (
+            <>
+              <KeyButton icon="prev" label="上一曲" onClick={player.playPrevious} />
+              <KeyButton kind="icon-btn play-circle" icon={player.isPlaying ? 'pause' : 'play'}
+                label={player.isPlaying ? '暂停' : '播放'} onClick={player.togglePlay} />
+              <KeyButton icon="next" label="下一曲" onClick={player.playNext} />
+              <Favorite item={song} type="music" />
+              <Link className="desk-room-link" to="/music" aria-label="进入唱房">
+                <Icon name="list" size={18} /><span>进入唱房</span>
+              </Link>
+            </>
+          ) : <Button kind="btn primary" icon="folderPlus" onClick={openImport}>导入本地媒体</Button>}
         </div>
-        <div className="desk-transport">
-          <div className="desk-transport-keys">
-            <KeyButton icon="prev" label="上一曲" disabled={!song} onClick={p.playPrevious} />
-            <KeyButton
-              kind="play-circle icon-btn"
-              icon={p.isPlaying ? 'pause' : 'play'}
-              label={p.isPlaying ? '暂停' : '播放'}
-              onClick={play}
-            />
-            <KeyButton icon="next" label="下一曲" disabled={!song} onClick={p.playNext} />
-          </div>
-          <div className="desk-scrubber">
-            <time>{mediaTime(p.currentTime)}</time>
-            <Range
-              label="音乐播放进度"
-              step={0.01}
-              max={p.totalTime}
-              value={p.currentTime}
-              disabled={!p.totalTime}
-              onValue={p.seekToTime}
-            />
-            <time>{mediaTime(p.totalTime)}</time>
-          </div>
-        </div>
+        {song && <div className="window-seek">
+          <time>{mediaTime(player.currentTime)}</time>
+          <MusicSeek player={player} />
+          <time>{mediaTime(player.totalTime)}</time>
+        </div>}
       </div>
+      {song && <Link className="window-focus" to="/music/focus"><Icon name="focus" />沉浸播放</Link>}
     </section>
   )
 }
+
 export default function HomeGuide() {
   const { summary, loading, error, refresh } = useLibrary(),
-    { setDialog, preferences, patch } = useUI(),
+    { setDialog } = useUI(),
+    navigate = useNavigate(),
     p = useMusicPlayer(),
     [feed, setFeed] = useState('added')
   const { counts } = summary,
     hasCount = Object.values(counts).some(Boolean)
   const resume = [
     ...new Map(
-      [summary.nowPlaying, ...summary.continueItems]
+      [...summary.continueItems, summary.nowPlaying]
         .filter(Boolean)
         .filter(
           (x) =>
@@ -110,76 +95,20 @@ export default function HomeGuide() {
     .slice(0, 4)
   return (
     <>
-      <header className="desk-topbar">
-        <div className="desk-heading">
-          <h1>书房</h1>
-          <p>
-            {loading
-              ? '正在读取媒体库'
-              : `本地媒体库已就绪，共 ${counts.music} 首曲目、${counts.video} 部短片、${counts.photo} 幅画作`}
-          </p>
-        </div>
-        <Button
-          kind="btn primary"
-          icon="folderPlus"
-          onClick={() => setDialog({ kind: 'import', type: 'all' })}
-        >
-          导入本地媒体
-        </Button>
-      </header>
+      <ListeningWindow loading={loading} />
       {error && (
         <p role="status">
           {error} <button onClick={refresh}>重试</button>
         </p>
       )}
-      <div className="desk-workbench">
-        <DeskTurntable />
-        <aside
-          className="metronome-surface"
-          data-ticking={preferences.metronomeIdle}
-          style={{ '--beat-dur': `${60 / preferences.tempo}s` }}
-        >
-          <div className="metronome-copy">
-            <h2>夜读节拍器</h2>
-            <p>调节摆锤速度基准，陪伴深夜审片、阅读与曲目整理。</p>
-          </div>
-          <div className="metronome-stage">
-            <button
-              className="metronome-figure"
-              aria-label={preferences.metronomeIdle ? '暂停摆锤' : '开启摆锤'}
-              onClick={() => patch({ metronomeIdle: !preferences.metronomeIdle }).catch(() => {})}
-            >
-              <span className="metronome-pyramid">
-                <i className="metronome-ticks" />
-              </span>
-              <i className="metronome-pendulum" />
-            </button>
-            <div className="seg" role="group" aria-label="节拍速度切换">
-              {[
-                [66, '慢板 66'],
-                [76, '行板 76'],
-                [108, '中板 108']
-              ].map(([b, n]) => (
-                <button
-                  key={b}
-                  aria-pressed={b === preferences.tempo}
-                  onClick={() => patch({ tempo: b }).catch(() => {})}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
-        </aside>
-      </div>
       <div className="desk-library-grid">
         <section className="desk-shelf">
           <div className="section-head">
             <h2>本地典藏</h2>
-            <div className="seg">
+            <div className="shelf-tabs" role="group" aria-label="典藏排序切换">
               {[
-                ['added', '最新入藏'],
-                ['recent', '最近常阅']
+                ['added', '最近加入'],
+                ['recent', '最近打开']
               ].map(([k, n]) => (
                 <button key={k} aria-pressed={feed === k} onClick={() => setFeed(k)}>
                   {n}
@@ -191,20 +120,10 @@ export default function HomeGuide() {
             <div className="feed-works">
               {fresh.map((x) => (
                 <div className="feed-work" key={mediaKey(x)} data-medium={x.type}>
-                  <article className="media-card">
-                    <Link className="card-button" {...destination(x)}>
-                      <span className="art-frame">
-                        <Art item={x} />
-                      </span>
-                      <strong className="card-name">{mediaTitle(x)}</strong>
-                      <small className="card-detail">
-                        {[x.artist || mediaNames[x.type], durationOf(x) > 0 ? mediaTime(durationOf(x)) : null]
-                          .filter(Boolean)
-                          .join(' / ')}
-                      </small>
-                    </Link>
-                  </article>
-                  <Favorite item={x} />
+                  <MediaCard item={x} onOpen={() => {
+                    const target = destination(x)
+                    navigate(target.to, { state: target.state })
+                  }} />
                 </div>
               ))}
             </div>
@@ -238,16 +157,11 @@ export default function HomeGuide() {
                   <span className="resume-meta">
                     <strong>{mediaTitle(x)}</strong>
                     <span>{x.artist || mediaNames[x.type]}</span>
-                    <span className="resume-progress">
-                      <i
-                        style={{
-                          '--progress': `${Math.min(100, (100 * positionOf(x)) / (durationOf(x) || 1))}%`
-                        }}
-                      />
-                      {mediaTime(positionOf(x))} / {mediaTime(durationOf(x))}
-                    </span>
+                    <span className="resume-progress"
+                      style={{ '--progress': `${Math.min(100, (100 * positionOf(x)) / (durationOf(x) || 1))}%` }} />
                   </span>
-                  <span className="icon-btn">
+                  <time>{mediaTime(positionOf(x))} / {mediaTime(durationOf(x))}</time>
+                  <span className="resume-play">
                     <Icon name="play" size={15} />
                   </span>
                 </Link>

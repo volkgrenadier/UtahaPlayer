@@ -252,14 +252,14 @@ export default function PlayerStudio() {
       <header className="page-heading">
         <div>
           <h1>样式工坊</h1>
-          <p>自由拖拽黑胶、封套与歌词组件，编排专属沉浸播放画布</p>
+          <p>拖动图层，编排沉浸播放时的画面。</p>
         </div>
         <div className="actions">
           <Button kind="text-link" icon="back" onClick={() => navigate('/music')}>
             返回音乐
           </Button>
           <Button kind="btn primary" icon="check" disabled={saving} onClick={() => persist(true)}>
-            保存并应用于沉浸播放
+            保存并应用
           </Button>
         </div>
       </header>
@@ -523,6 +523,7 @@ export default function PlayerStudio() {
                       不透明度
                       <input
                         type="range"
+                        style={{ '--fill': ((n.opacity - 0.1) / 0.9) * 100 + '%' }}
                         aria-label="组件不透明度"
                         min=".1"
                         max="1"

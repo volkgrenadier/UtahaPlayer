@@ -30,7 +30,7 @@ export default memo(function FocusTrack({ song, title, artist, error }) {
       >
         <div ref={copy}>
           <h1>
-            <ScrollTitle title={title} copyable={Boolean(song)} />
+            <ScrollTitle title={title} copyable={Boolean(song)} display />
           </h1>
           {artist && <p>{artist}</p>}
           {error && <p className="track-error">{error}</p>}

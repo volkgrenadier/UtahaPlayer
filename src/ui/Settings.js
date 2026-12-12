@@ -105,7 +105,6 @@ export default function Settings() {
       <header className="page-heading">
         <div>
           <h1>偏好设置</h1>
-          <p>定制窗口行为、界面色彩、播放控制跨度与全局快捷键</p>
         </div>
       </header>
       <div className="settings-layout preferences">
@@ -134,20 +133,14 @@ export default function Settings() {
           <fieldset disabled={!ready} className="pref-fields">
             {tab === 'appearance' && (
               <>
-                <Row title="界面色彩主题" detail="在深邃的夜想丝缎与清透的朝雾瓷白之间自由切换。">
-                  <div className="seg">
-                    {themes.map(([v, n]) => (
-                      <Button
-                        kind=""
-                        key={v}
-                        aria-pressed={p.theme === v}
-                        onClick={() => change({ theme: v })}
-                      >
-                        {n}
-                      </Button>
-                    ))}
-                  </div>
-                </Row>
+                <div className="appearance-choices" role="group" aria-label="色彩主题">
+                  {themes.map(([v, n]) => (
+                    <button key={v} data-id={v} aria-pressed={p.theme === v} onClick={() => change({ theme: v })}>
+                      <span className="appearance-swatch" aria-hidden="true"><i /><i /><i /></span>
+                      <span>{v === 'system' ? n : n.slice(0, 2)}{p.theme === v && <Icon name="check" size={16} />}</span>
+                    </button>
+                  ))}
+                </div>
                 <Row title="紧凑书目行距" detail="缩小列表与目录的垂直留白，在单屏浏览更多条目。">
                   {toggle('compact', '紧凑布局')}
                 </Row>
@@ -209,7 +202,7 @@ export default function Settings() {
                 {COMMANDS.map((c) => (
                   <Row key={c.id} title={c.label} detail={scopeName[c.scope]}>
                     <button
-                      className="keycap"
+                      className="key-button"
                       data-recording={recording === c.id || undefined}
                       aria-label={'设置快捷键 ' + c.label}
                       onClick={() => {

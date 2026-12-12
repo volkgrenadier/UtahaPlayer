@@ -76,7 +76,9 @@ export function UIProvider({ children }) {
         const page=location.pathname.startsWith('/music/style')?'studio':location.pathname==='/video'?'video':location.pathname.startsWith('/music')?'music':'app'
         const onKey=e=>{
             if(location.pathname==='/slideshow')return
-            if(e.defaultPrevented||e.isComposing||isEditable(e.target)||document.querySelector('[data-recording="true"],dialog[open]')||e.target.closest?.('[role="menu"],[role="dialog"],dialog[open]'))return
+            const slider=e.target.matches?.('input[type="range"]')
+            if(slider && /^(Arrow|Page|Home|End)/.test(e.key))return
+            if(e.defaultPrevented||e.isComposing||(!slider && isEditable(e.target))||document.querySelector('[data-recording="true"],dialog[open]')||e.target.closest?.('[role="menu"],[role="dialog"],dialog[open]'))return
             if(e.key==='Escape'&&focus){e.preventDefault();setFocus(false);return}
             const key=keyFromEvent(e)
             const command=COMMANDS.find(c=>preferences.shortcuts[c.id]===key&&key&&(
@@ -94,7 +96,7 @@ export function UIProvider({ children }) {
         return()=>document.removeEventListener('keydown',onKey,true)
     },[location.pathname,navigate,preferences.shortcuts,focus,setFocus])
     const theme=useMemo(()=>createUtahaTheme(dark),[dark])
-    const value=useMemo(()=>({preferences,dark,dialog,setDialog,focus,setFocus,notice,notify,patch,ready,windowState,windowAction,register,capture,setCapture,captureCache}),[preferences,dark,dialog,focus,setFocus,notice,notify,patch,ready,windowState,windowAction,register,capture])
+    const value=useMemo(()=>({navigate,preferences,dark,dialog,setDialog,focus,setFocus,notice,notify,patch,ready,windowState,windowAction,register,capture,setCapture,captureCache}),[navigate,preferences,dark,dialog,focus,setFocus,notice,notify,patch,ready,windowState,windowAction,register,capture])
     return <UIContext.Provider value={value}><ThemeProvider theme={theme}>{children}{notice&&<div id="notice" className="visible" role="status"><span>{notice}</span><button type="button" aria-label="关闭提示" onClick={()=>setNotice('')}>×</button></div>}</ThemeProvider></UIContext.Provider>
 }
 export function useCommands(scope, callback) {
@@ -106,6 +108,12 @@ export function GlobalMusicCommands(){
     const player=useMusicPlayer()
     const {notify}=useUI()
     useEffect(()=>{if(player.musicError)notify(player.musicError)},[player.musicError,notify])
+    const { waveformFailed, setShowWaveform } = player
+    useEffect(() => {
+        if (!waveformFailed) return
+        setShowWaveform(false)
+        notify('暂时无法读取这首歌的波形，已使用普通进度条')
+    }, [waveformFailed, setShowWaveform, notify])
     useCommands('music',id=>{
         if(id==='play')player.togglePlay();if(id==='previous')player.playPrevious();if(id==='next')player.playNext()
     })

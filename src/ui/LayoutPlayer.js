@@ -88,6 +88,7 @@ function NodeContent({ node: n, player: p, editing }) {
           step="0.1"
           value={Number.isFinite(p.progress) ? Math.min(100, Math.max(0, p.progress)) : 0}
           disabled={!p.currentMusic || !p.totalTime}
+          style={{ '--fill': (Number(p.progress) || 0) + '%' }}
           aria-label="样式播放进度"
           onChange={(e) => p.seekToProgress(e.target.value)}
         />
@@ -105,6 +106,7 @@ function NodeContent({ node: n, player: p, editing }) {
             min="0"
             max="100"
             value={p.volumeLevel}
+            style={{ '--fill': p.volumeLevel + '%' }}
             aria-label="样式音量"
             onChange={(e) => p.applyVolume(e.target.value)}
             onPointerUp={(e) => p.applyVolume(e.currentTarget.value, { persist: true })}
@@ -182,7 +184,7 @@ export default function LayoutPlayer({
               '--node-y': `${n.y}%`,
               '--node-w': `${n.w}%`,
               '--node-h': `${n.h}%`,
-              '--scale': n.fontSize / 28,
+              '--scale': n.fontSize / ({ title: 42, artist: 18 }[n.type] || 28),
               color: n.color,
               opacity: n.opacity,
               ...(n.type === 'block' ? { background: n.background } : {})

@@ -40,29 +40,37 @@ export default memo(function ImmersiveLyricsView({
   }, [bookmark, trackKey, timed, lyrics, plainLyrics])
 
   useLayoutEffect(() => {
-    if (bookmark.current?.manual || current < 0) return
+    if (bookmark.current?.manual || !timed) return
     const root = list.current
-    const node = root?.querySelector('[aria-current="true"]')
-    if (!node) return
-    const r = root.getBoundingClientRect(),
-      n = node.getBoundingClientRect()
-    if (n.top < r.top || n.bottom > r.bottom) {
-      const top = Math.max(
-        0,
-        Math.min(
-          root.scrollHeight - root.clientHeight,
-          root.scrollTop + n.top - r.top - (r.height - n.height) / 2
-        )
-      )
-      const reduced =
-        document.documentElement.dataset.reduce === 'true' ||
+    const row = root.querySelector('[aria-current="true"]') || root.querySelector('.focus-line')
+    if (!row) return
+    const centered = Boolean(root.closest('.listening-focus'))
+    const align = instant => {
+      if (bookmark.current.manual) return
+      const box = root.getBoundingClientRect()
+      const line = row.getBoundingClientRect()
+      if (!centered && line.top >= box.top && line.bottom <= box.bottom) return
+      const anchor = Math.max(0, box.height * (centered ? 0.42 : 0.5) - line.height / 2)
+      const top = Math.max(0, Math.min(root.scrollHeight - root.clientHeight, root.scrollTop + line.top - box.top - anchor))
+      const reduce = document.documentElement.dataset.reduce === 'true' ||
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       followTarget.current = top
-      if (root.scrollTo) root.scrollTo({ top, behavior: initial.current || reduced ? 'instant' : 'smooth' })
+      if (root.scrollTo) root.scrollTo({ top, behavior: instant || reduce ? 'instant' : 'smooth' })
       else root.scrollTop = top
     }
+    align(initial.current)
     initial.current = false
-  }, [bookmark, current, browsing, lyrics])
+    if (typeof ResizeObserver === 'undefined') return
+    let width = root.clientWidth, height = root.clientHeight
+    const observer = new ResizeObserver(() => {
+      if (width === root.clientWidth && height === root.clientHeight) return
+      width = root.clientWidth
+      height = root.clientHeight
+      align(true)
+    })
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [bookmark, current, browsing, lyrics, timed])
 
   const browse = () => {
     const root = list.current
@@ -109,7 +117,7 @@ export default memo(function ImmersiveLyricsView({
   const status = loading
     ? '正在读取'
     : timed
-      ? `${Math.max(0, current + 1)} / ${lyrics.length}`
+      ? `${String(Math.max(0, current + 1)).padStart(2, '0')} / ${String(lyrics.length).padStart(2, '0')}`
       : plainLyrics.length
         ? '纯文本'
         : hasTrack

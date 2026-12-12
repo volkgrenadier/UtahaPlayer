@@ -25,11 +25,13 @@ export default function ShellDialogs() {
     busyRef = useRef(false)
   const [term, setTerm] = useState(''),
     [type, setType] = useState(dialog.type || 'all'),
-    [results, setResults] = useState([]),
+    [matches, setMatches] = useState(null),
     [limit, setLimit] = useState(24),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const kind = dialog.kind
+  const pending = matches?.term !== term || matches?.type !== type
+  const results = pending ? [] : matches.rows
   useEffect(() => {
     const modal = el.current
     modal.showModal()
@@ -41,6 +43,7 @@ export default function ShellDialogs() {
     let live = true
     setError('')
     setLimit(24)
+    const setResults = rows => setMatches({ rows, term, type })
     const q = term.trim()
     if (!q && type === 'all') {
       setResults(
@@ -106,6 +109,7 @@ export default function ShellDialogs() {
   return (
     <dialog
       id="overlay"
+      data-kind={kind}
       ref={el}
       className={kind === 'search' ? 'wide' : ''}
       aria-labelledby="dialog-title"
@@ -144,6 +148,7 @@ export default function ShellDialogs() {
                 value={term}
                 onChange={(e) => setTerm(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
                   if (e.key === 'Enter' && results[0]) {
                     e.preventDefault()
                     open(results[0])
@@ -163,10 +168,10 @@ export default function ShellDialogs() {
                   </Button>
                 ))}
               </div>
+              <span id="search-summary" role="status">
+                {pending ? '正在检索…' : !term.trim() && type === 'all' ? '近期常阅与新加入' : `共 ${results.length} 项匹配结果`}
+              </span>
             </div>
-            <p className="search-summary" role="status">
-              {!term.trim() && type === 'all' ? '近期常阅与新加入' : `共 ${results.length} 项匹配结果`}
-            </p>
             <div
               className="result-list"
               onKeyDown={(e) => {
@@ -177,7 +182,7 @@ export default function ShellDialogs() {
                 ;(i < 0 ? field.current : rows[Math.min(i, rows.length - 1)])?.focus()
               }}
             >
-              {results.length ? (
+              {pending ? null : results.length ? (
                 results.slice(0, limit).map((x) => (
                   <div className="media-row" key={mediaKey(x)}>
                     <button className="row-main" onClick={() => open(x)}>

@@ -2,6 +2,7 @@ const path = require('path');
 const {
     buildHomeSummary,
     getFavorites,
+    getRecentActivity,
     isPlaybackComplete,
     migrateUserConfig,
     replaceMediaRecords,
@@ -95,6 +96,29 @@ describe('activity, playback, and summaries', () => {
 
         expect(config.video.videoLibrary.videoList[0].playback.completed).toBe(true);
         expect(buildHomeSummary(config).continueItems).toHaveLength(0);
+    });
+
+    test('keeps earlier unfinished songs in playback order and omits songs at the end', () => {
+        const songs = ['first', 'second', 'last'].map(title => ({ title, path: mediaPath(title + '.mp3') }));
+        let config = upsertMediaRecords({}, 'music', songs);
+        songs.forEach(({ path }, i) => {
+            config = updatePlaybackProgress(config, {
+                mediaId: path, type: 'music', positionMs: i === 2 ? 150_000 : 13_000, durationMs: 150_000,
+            }, '2026-08-23T01:00:0' + i + '.000Z');
+        });
+        expect(buildHomeSummary(config).continueItems.map(item => item.title)).toEqual(['second', 'first']);
+    });
+
+    test.each([getRecentActivity, getFavorites])('filters the full catalogue before applying a page limit', read => {
+        const songs = Array.from({ length: 105 }, (_, i) => ({
+            title: 'Song ' + i, path: mediaPath(i + '.mp3'), artist: i === 0 ? 'Book' : 'Sky',
+            favorite: true, lastAccessedAt: new Date(1700000000000 + i * 1000).toISOString(),
+        }));
+        const config = upsertMediaRecords({}, 'music', songs);
+        expect(read(config, { limit: 500 })).toHaveLength(100);
+        expect(read(config, { limit: 100, offset: 100 })).toHaveLength(5);
+        expect(read(config, { query: 'book', type: 'music' }).map(x => x.title)).toEqual(['Song 0']);
+        expect(read(config, { query: 'book', type: 'photo' })).toEqual([]);
     });
 
     test('bounds summary/search payloads and strips inline Base64 artwork', () => {

@@ -78,7 +78,7 @@ describe('Photo preview and edit workflow', () => {
     test('opens a read-only preview before mounting the editor', async () => {
         renderPhoto()
 
-        expect(screen.getByRole('heading', { name: '图片画册' })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: '画册' })).toBeInTheDocument()
         const previewButton = await screen.findByRole('button', { name: '预览 Portrait' })
 
         fireEvent.click(previewButton)
